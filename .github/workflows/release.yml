@@ -13,7 +13,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
-      version: ${{ steps.resolve.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,7 +37,6 @@ jobs:
             tag="v$version"
           fi
 
-          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "releasing $tag"
 
@@ -82,11 +80,8 @@ jobs:
           meson compile -C build-release
 
       - name: Package
-        env:
-          VERSION: ${{ needs.draft-release.outputs.version }}
         run: |
           stable="mangosu-linux-x86_64"
-          versioned="mangosu-${VERSION}-linux-x86_64"
           root="dist/$stable"
 
           mkdir -p "$root/assets"
@@ -96,10 +91,9 @@ jobs:
           cp README.md LICENSE "$root/"
 
           tar -C dist -czf "dist/$stable.tar.gz" "$stable"
-          cp "dist/$stable.tar.gz" "dist/$versioned.tar.gz"
           (
             cd dist
-            sha256sum "$stable.tar.gz" "$versioned.tar.gz" > SHA256SUMS
+            sha256sum "$stable.tar.gz" > SHA256SUMS
           )
 
       - name: Upload release assets
@@ -111,7 +105,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --clobber \
             dist/mangosu-linux-x86_64.tar.gz \
-            dist/mangosu-*-linux-x86_64.tar.gz \
             dist/SHA256SUMS
 
   publish:

@@ -252,8 +252,8 @@ mangosu --version
 Current version: **0.2.1**.
 
 Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml).
-Pushing a matching tag creates a GitHub release with the Linux x86_64 tarball,
-a versioned copy, and `SHA256SUMS`:
+Pushing a matching tag creates a GitHub release with the Linux x86_64 tarball
+and `SHA256SUMS`:
 
 ```bash
 git tag v0.2.1
