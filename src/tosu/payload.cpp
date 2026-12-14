@@ -65,15 +65,16 @@ std::optional<GameState> parse_payload(std::string_view text) {
 	state.version = string_field(beatmap, "version");
 	state.has_beatmap = !state.title.empty();
 
-	// tosu reports gameplay as state 2; match the name too because older
-	// versions capitalise it differently
+	// tosu reports gameplay as state 2 and song select as state 5; match the
+	// names too because older versions capitalise them differently
 	std::string state_name = string_field(state_info, "name");
 	std::transform(state_name.begin(), state_name.end(), state_name.begin(),
 				   [](unsigned char character) {
 					   return static_cast<char>(std::tolower(character));
 				   });
-	state.in_game = state_name == "play" ||
-					static_cast<int>(number_field(state_info, "number")) == 2;
+	int state_number = static_cast<int>(number_field(state_info, "number"));
+	state.in_game = state_name == "play" || state_number == 2;
+	state.in_song_select = state_name == "selectplay" || state_number == 5;
 
 	const auto &time = object_field(beatmap, "time");
 	state.length_ms = static_cast<int>(number_field(time, "mp3Length"));

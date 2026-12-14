@@ -73,7 +73,7 @@ void print_usage(FILE *stream) {
 		"                       (default: ~/.config/mangosu/mangosu.toml)\n"
 		"  -u, --url URL        tosu address (default "
 		"ws://127.0.0.1:24050/websocket/v2)\n"
-		"  -F, --font FAMILY    now playing font family (default Allo)\n"
+		"  -F, --font FAMILY    overlay font family (default Allo)\n"
 		"  -b, --background C   panel color as #RRGGBB or #RRGGBBAA (default "
 		"#0B0C12E6)\n"
 		"  -m, --margin PX      minimum distance from the screen edges "

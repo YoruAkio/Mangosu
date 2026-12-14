@@ -111,7 +111,9 @@ sudo apt install meson ninja-build pkg-config g++ \
 
 - **Stats panel**:
   - White great / ok / meh / miss counters with colored accent bars.
-  - Large right-aligned pp with a smaller `pp` suffix.
+  - Large right-aligned pp with a smaller `pp` suffix. It starts at 0 during
+    gameplay and shows the full-combo maximum in song select when
+    `always_show = true`.
   - Progress bar under the hit counters only.
   - Optional slider break counter, hidden by default.
   - Hidden counters close up automatically; the panel sizes itself from its
@@ -143,7 +145,7 @@ mangosu -c ~/.config/mangosu/mangosu.toml
 | --- | --- | --- |
 | `-c, --config PATH` | configuration file | `~/.config/mangosu/mangosu.toml` |
 | `-u, --url URL` | tosu address, `host:port` or a full `ws://` URL | `ws://127.0.0.1:24050/websocket/v2` |
-| `-F, --font FAMILY` | now playing font family | `Allo` |
+| `-F, --font FAMILY` | overlay font family | `Allo` |
 | `-b, --background COLOR` | panel color as `#RRGGBB` or `#RRGGBBAA` | `#0B0C12E6` |
 | `-m, --margin PX` | minimum distance from the screen edges | `24` |
 | `-p, --position FRAC` | vertical centre of the stats panel, 0 to 1 | `0.87` |
@@ -254,47 +256,6 @@ meson compile -C build
 clang-format --dry-run --Werror src/*.cpp src/*.h src/*/*.cpp src/*/*.h
 ```
 
-### Versioning and releases
-
-The version lives in `meson.build` and is exposed through:
-
-```bash
-mangosu --version
-```
-
-Current version: **0.2.2**.
-
-Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml).
-Pushing a matching tag creates a GitHub release with the Linux x86_64 tarball
-and `SHA256SUMS`:
-
-```bash
-git tag v0.2.2
-git push origin v0.2.2
-```
-
-The workflow verifies that the tag matches the Meson project version before
-building.
-
-### Source layout
-
-```text
-src/
-├── main.cpp                  Entry point
-├── app.cpp, app.h            Event loop, config reload and panel wiring
-├── config.cpp, config.h      TOML config, CLI options and version
-├── overlay/                  Layer surface panels and their layout
-├── render/                   Cairo/pango painter, theme, fonts, rolling digits
-├── tosu/                     WebSocket client and payload parsing
-├── util/                     Number formatting
-└── wayland/                  Registry, outputs, shm buffers and layer shell
-assets/fonts/                 Allo and Poppins fonts
-docs/                         Configuration documentation
-protocols/                    Vendored layer-shell, toplevel, and xdg-shell XML
-vendor/nlohmann/json.hpp      JSON parser used by the tosu client
-vendor/toml++/toml.hpp        TOML parser used by the config loader
-```
-
 ---
 
 ## Acknowledgments & Credits
@@ -312,8 +273,7 @@ vendor/toml++/toml.hpp        TOML parser used by the config loader
   discovery and bundled font loading.
 - **[toml++](https://github.com/marzer/tomlplusplus)**: TOML parsing.
 - **[nlohmann/json](https://github.com/nlohmann/json)**: JSON parsing.
-- **[Allo](https://allo.joshpuckett.me)** by Josh Puckett: Now playing font.
-- **[Poppins](https://fonts.google.com/specimen/Poppins)**: Stats font.
+- **[Allo](https://allo.joshpuckett.me)** by Josh Puckett: Overlay font.
 
 Mangosu is not affiliated with ppy or the osu! team.
 

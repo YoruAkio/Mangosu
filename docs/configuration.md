@@ -80,14 +80,15 @@ slider_break = false
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `url` | string | `ws://127.0.0.1:24050/websocket/v2` | tosu WebSocket address. A full `ws://` URL is expected in the file. |
-| `font` | string | `Allo` | Font family for the now playing line. |
+| `font` | string | `Allo` | Font family for all overlay text. |
 | `background` | string | `#0B0C12E6` | Stats panel color as `#RRGGBB` or `#RRGGBBAA`. |
 | `margin` | integer | `24` | Minimum distance in pixels between a panel and the screen edge. |
 | `scale` | number | `1.0` | Multiplier applied to every font and panel size. |
 | `always_show` | boolean | `false` | Keep the overlay visible outside gameplay. |
 | `hide_when_unfocused` | boolean | `true` | Hide the overlay while another window is focused. |
 
-The stats counters and pp always use the bundled Poppins font.
+All overlay text uses the `font` family. Mangosu bundles Allo, so the default
+works without installing anything system-wide.
 
 ## Visibility
 
@@ -137,7 +138,10 @@ the panel dimensions. Hit column widths, accent bars, progress bar, and gaps
 follow `hit_font_size` so the layout keeps its proportions.
 
 The pp value is right-aligned, and hidden hit counters are removed from the
-layout; the remaining columns close up automatically.
+layout; the remaining columns close up automatically. During gameplay it shows
+the current play's pp, starting at 0 before the first hit. When
+`always_show = true`, song select shows the maximum pp for a 100% full combo
+instead.
 
 ## `[hits]`
 

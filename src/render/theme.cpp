@@ -27,21 +27,21 @@ Theme Theme::from_config(const Config &config) {
 		.color = bright,
 	};
 	theme.hit_count = TextStyle{
-		.family = "Poppins",
+		.family = config.font,
 		.size = config.stats.hit_font_size * scale,
 		.weight = FontWeight::Bold,
 		.color = bright,
 		.tabular = true,
 	};
 	theme.pp = TextStyle{
-		.family = "Poppins",
+		.family = config.font,
 		.size = config.stats.pp_font_size * scale,
 		.weight = FontWeight::Bold,
 		.color = bright,
 		.tabular = true,
 	};
 	theme.pp_suffix = TextStyle{
-		.family = "Poppins",
+		.family = config.font,
 		.size = config.stats.pp_suffix_font_size * scale,
 		.weight = FontWeight::Bold,
 		.color = bright,

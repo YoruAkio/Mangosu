@@ -48,22 +48,30 @@ void StatsPanel::set_state(const GameState &state) {
 					   !state.has_beatmap || state_.artist != state.artist ||
 					   state_.title != state.title ||
 					   state_.version != state.version;
+	// snap instead of rolling between song select, gameplay, and results so a
+	// new play starts at its own pp instead of the previous full-combo value
+	bool mode_changed =
+		initialized_ && (state.in_game != state_.in_game ||
+						 state.in_song_select != state_.in_song_select);
+	bool reset = map_changed || mode_changed;
 
 	const std::array<int, 5> values = {
 		state.hits.great, state.hits.ok,		   state.hits.meh,
 		state.hits.miss,  state.hits.slider_break,
 	};
-	double pp = state.pp > 0.005 ? state.pp : state.pp_fc;
+	// song select shows the 100% fc maximum, gameplay shows the live value
+	// including the initial zero before the first object is hit
+	double pp = state.in_song_select ? state.pp_fc : state.pp;
 	int pp_value = std::max(0, static_cast<int>(std::lround(pp)));
 
 	for (size_t i = 0; i < hits_.size(); i++) {
-		if (map_changed)
+		if (reset)
 			hits_[i].reset(values[i]);
 		else
 			hits_[i].set(values[i], now);
 	}
 
-	if (map_changed)
+	if (reset)
 		pp_.reset(pp_value);
 	else
 		pp_.set(pp_value, now);
