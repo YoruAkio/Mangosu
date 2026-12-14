@@ -1,0 +1,217 @@
+# Mangosu configuration
+
+Mangosu reads a TOML configuration file, watches it for changes, and applies
+valid edits while it is running. This page is the reference for every option.
+
+## Location
+
+```text
+~/.config/mangosu/mangosu.toml
+```
+
+If `XDG_CONFIG_HOME` is set, the file is created at
+`$XDG_CONFIG_HOME/mangosu/mangosu.toml` instead. Use `-c PATH` to load a custom
+file:
+
+```bash
+mangosu -c ~/overlays/mangosu.toml
+```
+
+A missing file is created with the defaults. An older `mangosu.toml` next to
+the executable is migrated to the config directory automatically.
+
+## Precedence
+
+Values are applied in this order, from highest to lowest:
+
+1. Command line options (`-u`, `-m`, `-p`, `-s`, ...)
+2. The TOML file
+3. Built-in defaults
+
+This means `-p 0.72` keeps overriding `[stats] y` even after you edit the file
+or reload it.
+
+## Live reload
+
+The file's modification time and size are checked every 250 ms. Saving a valid
+change updates the panels without restarting Mangosu. Invalid TOML is reported
+on stderr and the last valid configuration stays active.
+
+## Default configuration
+
+```toml
+url = "ws://127.0.0.1:24050/websocket/v2"
+font = "Allo"
+background = "#0B0C12E6"
+margin = 24
+scale = 1.0
+
+[now_playing]
+x = 0.5
+y = 0.06
+font_size = 20
+
+[stats]
+x = 1.0
+y = 0.87
+hit_font_size = 20
+pp_font_size = 40
+pp_suffix_font_size = 30
+padding_x = 12
+padding_y = 10
+radius = 16
+
+[hits]
+great = true
+ok = true
+meh = true
+miss = true
+slider_break = false
+```
+
+## Top-level options
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `url` | string | `ws://127.0.0.1:24050/websocket/v2` | tosu WebSocket address. A full `ws://` URL is expected in the file. |
+| `font` | string | `Allo` | Font family for the now playing line. |
+| `background` | string | `#0B0C12E6` | Stats panel color as `#RRGGBB` or `#RRGGBBAA`. |
+| `margin` | integer | `24` | Minimum distance in pixels between a panel and the screen edge. |
+| `scale` | number | `1.0` | Multiplier applied to every font and panel size. |
+
+The stats counters and pp always use the bundled Poppins font.
+
+## `[now_playing]`
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `x` | number | `0.5` | Horizontal centre of the title, 0 = left edge, 1 = right edge. |
+| `y` | number | `0.06` | Vertical centre of the title, 0 = top edge, 1 = bottom edge. |
+| `font_size` | number | `20` | Title font size before `scale` is applied. |
+
+`x` and `y` are normalized screen coordinates for the centre of the text. The
+panel is clamped by `margin`, so it cannot leave the screen. Long titles are
+ellipsized to the space available around the requested position.
+
+## `[stats]`
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `x` | number | `1.0` | Horizontal centre of the stats panel. |
+| `y` | number | `0.87` | Vertical centre of the stats panel. |
+| `hit_font_size` | number | `20` | Great/ok/meh/miss/slider-break counter size. |
+| `pp_font_size` | number | `40` | pp number size. |
+| `pp_suffix_font_size` | number | `30` | `pp` suffix size. |
+| `padding_x` | number | `12` | Horizontal space inside the panel. |
+| `padding_y` | number | `10` | Vertical space inside the panel. |
+| `radius` | number | `16` | Panel corner radius. |
+
+The stats panel auto-sizes from its content. Changing fonts or padding changes
+the panel dimensions. Hit column widths, accent bars, progress bar, and gaps
+follow `hit_font_size` so the layout keeps its proportions.
+
+The pp value is right-aligned, and hidden hit counters are removed from the
+layout; the remaining columns close up automatically.
+
+## `[hits]`
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `great` | boolean | `true` | Show the 300 counter. |
+| `ok` | boolean | `true` | Show the 100 counter. |
+| `meh` | boolean | `true` | Show the 50 counter. |
+| `miss` | boolean | `true` | Show the 0 counter. |
+| `slider_break` | boolean | `false` | Show the slider break counter. |
+
+At least one visible counter is recommended; if all five are hidden the stats
+panel shows only pp.
+
+## Position examples
+
+Top centre title and bottom-right stats, the original layout:
+
+```toml
+[now_playing]
+x = 0.5
+y = 0.0
+
+[stats]
+x = 1.0
+y = 0.75
+```
+
+Move the title under osu's retries counter and the stats panel higher:
+
+```toml
+[now_playing]
+x = 0.0
+y = 0.12
+
+[stats]
+x = 1.0
+y = 0.82
+```
+
+Place both panels in the middle of the screen:
+
+```toml
+[now_playing]
+x = 0.5
+y = 0.45
+
+[stats]
+x = 0.5
+y = 0.6
+```
+
+## Size examples
+
+Make everything 20% larger:
+
+```toml
+scale = 1.2
+```
+
+Keep the same panel scale but enlarge only the hit counters:
+
+```toml
+[stats]
+hit_font_size = 26
+```
+
+Add breathing room without changing text size:
+
+```toml
+[stats]
+padding_x = 20
+padding_y = 14
+radius = 20
+```
+
+## Color examples
+
+Opaque dark panel:
+
+```toml
+background = "#0B0C12"
+```
+
+Fully opaque blue panel:
+
+```toml
+background = "#336699FF"
+```
+
+## Troubleshooting
+
+- **My edit does nothing.** Check whether a command line flag is overriding it;
+  for example `-p` overrides `[stats] y`.
+- **The file is not reloading.** Make sure it is valid TOML. Parse errors are
+  printed with a line and column number.
+- **The config disappeared.** Mangosu stores it in the user config directory,
+  not in `build/`. Rebuilds no longer remove it.
+- **Fonts look different.** If the bundled fonts cannot be loaded, Mangosu falls
+  back to system fonts. Run it from the source tree or keep `assets/fonts`
+  beside the executable.
+- **The title is clipped.** Move it away from the screen edge or lower
+  `font_size`; long text is ellipsized to the available width.

@@ -1,7 +1,7 @@
 project(
 	'mangosu',
 	['c', 'cpp'],
-	version: '0.1.0',
+	version: '0.2.1',
 	meson_version: '>=1.1.0',
 	default_options: [
 		'c_std=c11',
@@ -17,6 +17,7 @@ add_project_arguments(
 	'-DMANGOSU_FONT_DIR="@0@"'.format(
 		meson.project_source_root() / 'assets' / 'fonts',
 	),
+	'-DMANGOSU_VERSION="@0@"'.format(meson.project_version()),
 	cpp.get_supported_arguments([
 		'-Wno-missing-field-initializers',
 		'-Wno-unused-parameter',

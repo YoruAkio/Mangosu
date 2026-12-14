@@ -17,15 +17,15 @@ struct HitVisibility {
 };
 
 struct NowPlayingConfig {
-	double x = 0.0;
-	double y = 0.12;
-	double font_size = 22.0;
+	double x = 0.5;
+	double y = 0.06;
+	double font_size = 20.0;
 	bool operator==(const NowPlayingConfig &) const = default;
 };
 
 struct StatsConfig {
 	double x = 1.0;
-	double y = 0.75;
+	double y = 0.87;
 	double hit_font_size = 20.0;
 	double pp_font_size = 40.0;
 	double pp_suffix_font_size = 30.0;

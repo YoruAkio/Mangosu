@@ -16,6 +16,10 @@
 #include <unistd.h>
 #include <utility>
 
+#ifndef MANGOSU_VERSION
+#define MANGOSU_VERSION "0.2.1"
+#endif
+
 namespace mangosu {
 namespace {
 
@@ -30,14 +34,14 @@ scale = 1.0
 
 [now_playing]
 # centre of the title on screen, 0 = left/top edge, 1 = right/bottom edge
-x = 0.0
-y = 0.12
-font_size = 22
+x = 0.5
+y = 0.06
+font_size = 20
 
 [stats]
 # centre of the stats panel; values are clamped so the panel stays on screen
 x = 1.0
-y = 0.75
+y = 0.87
 hit_font_size = 20
 pp_font_size = 40
 pp_suffix_font_size = 30
@@ -69,10 +73,13 @@ void print_usage(FILE *stream) {
 		"  -m, --margin PX      minimum distance from the screen edges "
 		"(default 24)\n"
 		"  -p, --position FRAC  vertical centre of the stats panel (default "
-		"0.75)\n"
+		"0.87)\n"
 		"  -s, --scale FACTOR   UI scale multiplier (default 1.0)\n"
+		"  -V, --version        print version\n"
 		"  -h, --help           print this help\n");
 }
+
+void print_version() { std::printf("mangosu %s\n", MANGOSU_VERSION); }
 
 std::string executable_dir() {
 	char path[PATH_MAX];
@@ -135,12 +142,13 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 		{"margin", required_argument, nullptr, 'm'},
 		{"position", required_argument, nullptr, 'p'},
 		{"scale", required_argument, nullptr, 's'},
+		{"version", no_argument, nullptr, 'V'},
 		{"help", no_argument, nullptr, 'h'},
 		{nullptr, 0, nullptr, 0},
 	};
 
 	int option;
-	while ((option = getopt_long(argc, argv, "hc:u:F:b:m:p:s:", options,
+	while ((option = getopt_long(argc, argv, "hc:u:F:b:m:p:s:V", options,
 								 nullptr)) != -1) {
 		switch (option) {
 		case 'c':
@@ -164,6 +172,9 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 		case 's':
 			overrides.ui_scale = std::atof(optarg);
 			break;
+		case 'V':
+			print_version();
+			return ConfigResult::ExitSuccess;
 		case 'h':
 			print_usage(stdout);
 			return ConfigResult::ExitSuccess;
