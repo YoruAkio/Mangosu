@@ -10,12 +10,12 @@ with a normal screen capture.
 
 - Now playing line: `artist - title [ difficulty ] ( stars★ )`, plain text,
   no background panel.
-- Stats panel: great / ok / meh / miss counts as colored numbers, a divider,
-  the current pp on the right and a map progress bar along the bottom.
-- Counters are odometer style: digits roll up when a count grows, down when it
-  shrinks, and retarget smoothly during fast updates. All counters share one
-  compact size and the panel keeps a fixed width; a number only shrinks if it
-  outgrows its reserved digits.
+- Stats panel: small colored great / ok / meh / miss counters on the left, a
+  large pp number with a smaller `pp` suffix on the right, and a map progress
+  bar along the bottom.
+- Counters and pp are odometer style: digits roll up when a value grows, down
+  when it shrinks, and retarget smoothly during fast updates. The panel keeps a
+  fixed size; the pp number is right-aligned so new digits grow to the left.
 - Uses the bundled [Allo](https://allo.joshpuckett.me) font, loaded at startup
   through fontconfig, with a system font fallback.
 - Reads the tosu v2 WebSocket API (`/websocket/v2`), reconnects automatically.
@@ -72,9 +72,10 @@ Examples:
 - The now playing line is anchored to the top edge, centered horizontally and
   ellipsized when it gets too long. Plain text with no panel.
 - The stats panel is anchored to the top right corner. Its center is placed at
-  `--position` of the output height and clamped so it stays on screen. Its
-  width is fixed: each counter reserves space for its usual digit count, so
-  the panel does not reflow as values change.
+  `--position` of the output height and clamped so it stays on screen. The four
+  hit counters sit in fixed columns on the left, the pp number and its smaller
+  suffix are pinned to the right edge, and the bottom bar spans the panel.
+  Nothing reflows as values change.
 - The bottom bar shows the current position in the song, using
   `beatmap.time.live` and the map length from tosu.
 - While no play is running, the pp value falls back to the FC pp reported by

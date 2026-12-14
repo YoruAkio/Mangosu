@@ -9,7 +9,14 @@ namespace {
 
 // great can pass 999 on long maps, the other counters rarely do
 constexpr std::array<int, 4> reserved_count_digits = {4, 3, 3, 3};
-constexpr int reserved_pp_digits = 3;
+constexpr int reserved_pp_digits = 4;
+
+constexpr double hit_column_width = 56.0;
+constexpr double group_gap = 16.0;
+constexpr double pp_gap = 2.0;
+constexpr double pp_suffix_raise = 7.0;
+constexpr double bar_height = 4.0;
+constexpr double bar_gap = 10.0;
 
 double now_seconds() {
 	using namespace std::chrono;
@@ -77,13 +84,13 @@ void StatsPanel::build(render::Painter &painter) {
 	double scale = theme_.ui_scale;
 	double padding_x = theme_.padding_x;
 	double padding_y = theme_.padding_y;
-	double gap = 10.0 * scale;
-	double column_padding = 12.0 * scale;
+	double column_width = hit_column_width * scale;
+	double gap = group_gap * scale;
 
-	const render::NumberMetrics base_metrics =
+	const render::NumberMetrics hit_metrics =
 		render::measure_number(painter, theme_.hit_count);
 
-	// fixed digit slots keep the panel size stable for the whole map; only
+	// fixed columns keep the panel size stable while the counters roll; only
 	// values above their reserve shrink to fit
 	double x = padding_x;
 	for (size_t i = 0; i < hits_.size(); i++) {
@@ -91,13 +98,12 @@ void StatsPanel::build(render::Painter &painter) {
 		column.roll = &hits_[i];
 		int slots = reserved_count_digits[i];
 		int digits = hits_[i].digits();
-		double column_width = base_metrics.cell_width * slots + column_padding;
 		column.style = theme_.hit_count;
 		if (digits > slots) {
 			column.style.size *= static_cast<double>(slots) / digits;
 			column.metrics = render::measure_number(painter, column.style);
 		} else {
-			column.metrics = base_metrics;
+			column.metrics = hit_metrics;
 		}
 		column.content_width = column.metrics.cell_width * digits;
 		column.center = x + column_width / 2.0;
@@ -115,33 +121,24 @@ void StatsPanel::build(render::Painter &painter) {
 	} else {
 		layout_.pp_metrics = pp_base_metrics;
 	}
-	layout_.pp_suffix_ascent = pp_base_metrics.ascent;
 
-	double suffix_width = painter.text_width("pp", theme_.pp);
-	double pp_gap = 1.0 * scale;
-	double divider_width = 1.5 * scale;
-	layout_.divider_x = x + gap;
-	double pp_left = layout_.divider_x + divider_width + gap;
-	double pp_reserved_width =
-		pp_base_metrics.cell_width * reserved_pp_digits + pp_gap + suffix_width;
-	layout_.width = pp_left + pp_reserved_width + padding_x;
+	double suffix_width = painter.text_width("pp", theme_.pp_suffix);
+	double pp_group_width = pp_base_metrics.cell_width * reserved_pp_digits +
+							pp_gap * scale + suffix_width;
+	layout_.width = x + gap + pp_group_width + padding_x;
 	layout_.pp_suffix_x = layout_.width - padding_x - suffix_width;
-	layout_.pp_right = layout_.pp_suffix_x - pp_gap;
+	layout_.pp_right = layout_.pp_suffix_x - pp_gap * scale;
 
-	double row_ascent = std::max(base_metrics.ascent, pp_base_metrics.ascent);
-	double row_height =
-		std::max(base_metrics.line_height, pp_base_metrics.line_height);
-
-	double bar_height = 3.0 * scale;
-	double bar_gap = 9.0 * scale;
-	layout_.baseline = padding_y + row_ascent;
-	layout_.height = padding_y * 2.0 + row_height + bar_gap + bar_height;
+	double bar_h = bar_height * scale;
+	layout_.baseline = padding_y + pp_base_metrics.ascent;
+	layout_.pp_suffix_top = layout_.baseline - pp_suffix_raise * scale -
+							painter.ascent(theme_.pp_suffix);
+	layout_.height =
+		padding_y * 2.0 + pp_base_metrics.line_height + bar_gap * scale + bar_h;
 	layout_.bar_x = padding_x;
-	layout_.bar_y = padding_y + row_height + bar_gap;
+	layout_.bar_y = layout_.height - padding_y - bar_h;
 	layout_.bar_width = layout_.width - padding_x * 2.0;
-	layout_.bar_height = bar_height;
-	layout_.divider_top = padding_y + row_height * 0.1;
-	layout_.divider_height = row_height * 0.8;
+	layout_.bar_height = bar_h;
 	layout_.visible = true;
 }
 
@@ -177,14 +174,10 @@ void StatsPanel::paint(render::Painter &painter, uint32_t width,
 						  layout_.baseline);
 	}
 
-	painter.draw_line(layout_.divider_x, layout_.divider_top, layout_.divider_x,
-					  layout_.divider_top + layout_.divider_height,
-					  Color{1.0, 1.0, 1.0, 0.75}, 1.5 * theme_.ui_scale);
-
 	pp_.draw(painter, layout_.pp_style, layout_.pp_metrics, layout_.pp_right,
 			 layout_.baseline);
-	painter.draw_text("pp", theme_.pp, layout_.pp_suffix_x,
-					  layout_.baseline - layout_.pp_suffix_ascent);
+	painter.draw_text("pp", theme_.pp_suffix, layout_.pp_suffix_x,
+					  layout_.pp_suffix_top);
 
 	double bar_radius = layout_.bar_height / 2.0;
 	painter.fill_rounded_rect(layout_.bar_x, layout_.bar_y, layout_.bar_width,

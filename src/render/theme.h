@@ -21,6 +21,7 @@ struct Theme {
 	TextStyle now_playing;
 	TextStyle hit_count;
 	TextStyle pp;
+	TextStyle pp_suffix;
 
 	Color panel;
 	Color great;
@@ -31,7 +32,7 @@ struct Theme {
 	Color progress_fill;
 
 	double radius = 16.0;
-	double padding_x = 22.0;
+	double padding_x = 12.0;
 	double padding_y = 12.0;
 	double ui_scale = 1.0;
 

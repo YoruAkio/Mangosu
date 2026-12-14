@@ -16,7 +16,7 @@ Theme Theme::from_config(const Config &config) {
 	theme.progress_fill = Color{1.0, 1.0, 1.0, 0.85};
 
 	theme.radius = 16.0 * scale;
-	theme.padding_x = 22.0 * scale;
+	theme.padding_x = 12.0 * scale;
 	theme.padding_y = 12.0 * scale;
 
 	Color bright{0.96, 0.965, 0.98, 1.0};
@@ -28,17 +28,23 @@ Theme Theme::from_config(const Config &config) {
 	};
 	theme.hit_count = TextStyle{
 		.family = config.font,
-		.size = 26.0 * scale,
+		.size = 20.0 * scale,
 		.weight = FontWeight::Bold,
 		.color = bright,
 		.tabular = true,
 	};
 	theme.pp = TextStyle{
 		.family = config.font,
-		.size = 26.0 * scale,
+		.size = 40.0 * scale,
 		.weight = FontWeight::Bold,
 		.color = bright,
 		.tabular = true,
+	};
+	theme.pp_suffix = TextStyle{
+		.family = config.font,
+		.size = 30.0 * scale,
+		.weight = FontWeight::Bold,
+		.color = bright,
 	};
 	return theme;
 }

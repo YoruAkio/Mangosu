@@ -35,12 +35,9 @@ class StatsPanel : public Panel {
 		double width = 0.0;
 		double height = 0.0;
 		double baseline = 0.0;
-		double divider_x = 0.0;
-		double divider_top = 0.0;
-		double divider_height = 0.0;
 		double pp_right = 0.0;
 		double pp_suffix_x = 0.0;
-		double pp_suffix_ascent = 0.0;
+		double pp_suffix_top = 0.0;
 		double bar_x = 0.0;
 		double bar_y = 0.0;
 		double bar_width = 0.0;
