@@ -121,6 +121,13 @@ sudo apt install meson ninja-build pkg-config g++ \
   - Hidden counters close up automatically; the panel sizes itself from its
     content, fonts, and padding.
 
+- **Mods bar**:
+  - Fully rounded bar above the stats panel with icons for the active mods.
+  - Supports stable and lazer mods through the tosu `play.mods` data.
+  - The right edge stays on the stats panel while the bar grows left; one mod
+    is a circle and more mods form a pill.
+  - New icons scale and fade in with a short, smooth animation.
+
 - **Odometer animations**:
   - Digits roll up when a value grows, down when it shrinks, and retarget
     smoothly during fast updates.
@@ -208,6 +215,12 @@ padding_x = 12
 padding_y = 10
 radius = 16
 
+[mods]
+# icon size and how the mods bar sits on the stats panel
+icon_size = 22
+right_inset = 0
+overlap = 9
+
 [hits]
 # show or hide each counter; hidden counters are removed from the layout
 great = true        # 300
@@ -222,6 +235,11 @@ slider_break = false
 multiplies all configured sizes, so it can be used for a quick global resize on
 top of the per-font values. The stats panel sizes itself from its content,
 fonts, and padding.
+
+The mods bar is a separate surface that follows the stats panel. `icon_size`
+sets the icon size, `right_inset` moves it left from the stats panel's right
+edge, and `overlap` dips it into the stats panel top. It shows nothing when the
+current play has no mods.
 
 `always_show` chooses which screens show the overlay. It defaults to
 `"playing, result"`. `false` keeps the original gameplay-only behavior and
@@ -293,6 +311,8 @@ clang-format --dry-run --Werror src/*.cpp src/*.h src/*/*.cpp src/*/*.h
 - **[toml++](https://github.com/marzer/tomlplusplus)**: TOML parsing.
 - **[nlohmann/json](https://github.com/nlohmann/json)**: JSON parsing.
 - **[Allo](https://allo.joshpuckett.me)** by Josh Puckett: Overlay font.
+- **[osu!resources](https://github.com/peppy/osu-resources)**: Mod icons,
+  licensed under CC BY-NC 4.0.
 
 Mangosu is not affiliated with ppy or the osu! team.
 
@@ -300,4 +320,6 @@ Mangosu is not affiliated with ppy or the osu! team.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The Mangosu source is MIT; see [LICENSE](LICENSE). Bundled mod icons come from
+osu!resources under CC BY-NC 4.0; see
+[assets/mods/README.md](assets/mods/README.md).

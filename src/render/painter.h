@@ -55,6 +55,9 @@ class Painter {
 	void draw_text_centered(std::string_view text, const TextStyle &style,
 							double center_x, double top);
 
+	void draw_image(cairo_surface_t *surface, double x, double y, double width,
+					double height, const Color &color);
+
 	void clip_rect(double x, double y, double width, double height);
 	void restore_state();
 

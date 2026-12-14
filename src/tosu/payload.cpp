@@ -1,7 +1,10 @@
 #include "tosu/payload.h"
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cstdint>
 #include <nlohmann/json.hpp>
+#include <string_view>
 
 namespace mangosu::tosu {
 namespace {
@@ -46,6 +49,130 @@ std::string preferred_string(const nlohmann::json &object,
 	return string_field(object, plain_key);
 }
 
+std::string uppercase(std::string_view value) {
+	std::string result;
+	result.reserve(value.size());
+	for (unsigned char character : value) {
+		if (std::isalnum(character))
+			result.push_back(static_cast<char>(std::toupper(character)));
+	}
+	return result;
+}
+
+constexpr auto stable_mod_names = std::to_array<const char *>({
+	"NF", "EZ", "TD", "HD",	 "HR", "SD", "DT", "RX", "HT", "NC", "FL",
+	"AT", "SO", "AP", "PF",	 "4K", "5K", "6K", "7K", "8K", "FI", "RD",
+	"CN", "TG", "9K", "10K", "1K", "3K", "2K", "V2", "MR",
+});
+
+// names to try when only the concatenated mod name is available, longest
+// first so 10K and SV2 are matched before their shorter prefixes
+constexpr auto known_mod_names = std::to_array<const char *>({
+	"SV2", "10K", "AC", "AD", "AL", "AP", "AS", "AT", "BL", "BM", "BR", "BU",
+	"CL",  "CN",  "CO", "CS", "DA", "DC", "DF", "DP", "DS", "DT", "EZ", "FF",
+	"FI",  "FL",  "FR", "GR", "HD", "HO", "HR", "HT", "IN", "MF", "MG", "MR",
+	"MU",  "NC",  "NF", "NR", "NS", "PF", "RD", "RP", "RX", "SD", "SG", "SI",
+	"SO",  "SR",  "ST", "SW", "SY", "TC", "TD", "TG", "TP", "TR", "V2", "WD",
+	"WG",  "WU",  "1K", "2K", "3K", "4K", "5K", "6K", "7K", "8K", "9K", "NM",
+});
+
+void add_mod(std::vector<std::string> &mods, std::string_view value) {
+	std::string name = uppercase(value);
+	if (name.empty())
+		return;
+	if (name == "TG")
+		name = "TP";
+	else if (name == "V2")
+		name = "SV2";
+	if (name == "NM")
+		return;
+	if (std::find(mods.begin(), mods.end(), name) != mods.end())
+		return;
+	mods.push_back(std::move(name));
+}
+
+std::vector<std::string> parse_number_mods(int64_t number) {
+	std::vector<std::string> mods;
+	for (size_t bit = 0; bit < stable_mod_names.size(); bit++) {
+		if (number & (int64_t{1} << bit))
+			add_mod(mods, stable_mod_names[bit]);
+	}
+	return mods;
+}
+
+std::vector<std::string> parse_name_mods(std::string_view name) {
+	std::vector<std::string> mods;
+	std::string remaining = uppercase(name);
+	while (!remaining.empty()) {
+		bool found = false;
+		for (const char *candidate : known_mod_names) {
+			std::string_view key(candidate);
+			if (remaining.starts_with(key)) {
+				add_mod(mods, key);
+				remaining.erase(0, key.size());
+				found = true;
+				break;
+			}
+		}
+		if (!found)
+			break;
+	}
+	return mods;
+}
+
+std::vector<std::string> parse_mods_value(const nlohmann::json &value) {
+	std::vector<std::string> mods;
+
+	if (value.is_number()) {
+		int64_t number = static_cast<int64_t>(value.get<double>());
+		if (number < 0)
+			number = 0;
+		mods = parse_number_mods(number);
+	} else if (value.is_string()) {
+		mods = parse_name_mods(value.get<std::string>());
+	} else if (value.is_object()) {
+		if (const nlohmann::json *array = field(value, "array");
+			array && array->is_array()) {
+			for (const auto &element : *array) {
+				if (element.is_string()) {
+					add_mod(mods, element.get<std::string>());
+				} else if (element.is_object()) {
+					add_mod(mods, string_field(element, "acronym"));
+				}
+			}
+		}
+
+		if (mods.empty()) {
+			if (const nlohmann::json *number = field(value, "number");
+				number && number->is_number()) {
+				int64_t raw = static_cast<int64_t>(number->get<double>());
+				if (raw > 0)
+					mods = parse_number_mods(raw);
+			}
+		}
+		if (mods.empty())
+			mods = parse_name_mods(string_field(value, "name"));
+	}
+
+	// nightcore and perfect already imply double time and sudden death
+	if (std::find(mods.begin(), mods.end(), "NC") != mods.end())
+		mods.erase(std::remove(mods.begin(), mods.end(), "DT"), mods.end());
+	if (std::find(mods.begin(), mods.end(), "PF") != mods.end())
+		mods.erase(std::remove(mods.begin(), mods.end(), "SD"), mods.end());
+	return mods;
+}
+
+std::vector<std::string> parse_mods(const nlohmann::json &play,
+									const nlohmann::json &results) {
+	// tosu fills play.mods for every screen; an empty value means no mods, so
+	// only fall back when the object is missing entirely
+	if (const nlohmann::json *mods = field(play, "mods"))
+		return parse_mods_value(*mods);
+	if (const nlohmann::json *mods = field(results, "mods"))
+		return parse_mods_value(*mods);
+	return {};
+}
+
 } // namespace
 
 std::optional<GameState> parse_payload(std::string_view text) {
@@ -56,6 +183,7 @@ std::optional<GameState> parse_payload(std::string_view text) {
 
 	const auto &beatmap = object_field(document, "beatmap");
 	const auto &play = object_field(document, "play");
+	const auto &results = object_field(document, "resultsScreen");
 	const auto &state_info = object_field(document, "state");
 
 	GameState state;
@@ -111,6 +239,7 @@ std::optional<GameState> parse_payload(std::string_view text) {
 	const auto &pp = object_field(play, "pp");
 	state.pp = number_field(pp, "current");
 	state.pp_fc = number_field(pp, "fc");
+	state.mods = parse_mods(play, results);
 
 	return state;
 }

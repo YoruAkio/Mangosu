@@ -212,6 +212,29 @@ void Painter::draw_text_centered(std::string_view text, const TextStyle &style,
 	draw_text(text, style, center_x - width / 2.0, top);
 }
 
+void Painter::draw_image(cairo_surface_t *surface, double x, double y,
+						 double width, double height, const Color &color) {
+	if (!surface || width <= 0.0 || height <= 0.0)
+		return;
+
+	int image_width = cairo_image_surface_get_width(surface);
+	int image_height = cairo_image_surface_get_height(surface);
+	if (image_width <= 0 || image_height <= 0)
+		return;
+
+	cairo_save(cairo_);
+	cairo_translate(cairo_, x, y);
+	cairo_scale(cairo_, width / image_width, height / image_height);
+
+	cairo_pattern_t *pattern = cairo_pattern_create_for_surface(surface);
+	cairo_pattern_set_filter(pattern, CAIRO_FILTER_BEST);
+	cairo_pattern_set_extend(pattern, CAIRO_EXTEND_PAD);
+	set_source(color);
+	cairo_mask(cairo_, pattern);
+	cairo_pattern_destroy(pattern);
+	cairo_restore(cairo_);
+}
+
 void Painter::clip_rect(double x, double y, double width, double height) {
 	cairo_save(cairo_);
 	cairo_rectangle(cairo_, x, y, width, height);

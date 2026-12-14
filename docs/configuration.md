@@ -68,6 +68,11 @@ padding_x = 12
 padding_y = 10
 radius = 16
 
+[mods]
+icon_size = 22
+right_inset = 0
+overlap = 9
+
 [hits]
 great = true
 ok = true
@@ -163,6 +168,27 @@ layout; the remaining columns close up automatically. During gameplay it shows
 the current play's pp, starting at 0 before the first hit. When `always_show`
 includes `song_select`, song select shows the maximum pp for a 100% full combo
 instead.
+
+## `[mods]`
+
+The mods bar is a separate layered surface that sits on top of the stats panel
+and follows it when the stats panel moves or resizes.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `icon_size` | number | `22` | Mod icon size in pixels before `scale`. |
+| `right_inset` | number | `0` | Distance from the stats panel's right edge; larger moves the bar left. |
+| `overlap` | number | `9` | How far the bar dips into the stats panel's top edge. Use a negative value for a gap. |
+
+The bar is fully rounded and sizes itself from the visible mods. A single mod is
+a circle; two or more form a pill. The right edge stays anchored to the stats
+panel, so the bar grows to the left as mods are added. New icons scale and fade
+in.
+
+Mods come from the tosu `play.mods` object. Stable bitmasks and lazer mod
+objects/strings are both supported. Nightcore hides double time, perfect hides
+sudden death, and unknown mods fall back to their acronym. With no mods the bar
+is hidden.
 
 ## `[hits]`
 

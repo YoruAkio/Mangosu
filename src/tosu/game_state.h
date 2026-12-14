@@ -2,6 +2,7 @@
 #define MANGOSU_TOSU_GAME_STATE_H
 
 #include <string>
+#include <vector>
 
 namespace mangosu {
 
@@ -24,6 +25,7 @@ struct GameState {
 	std::string title;
 	std::string mapper;
 	std::string version;
+	std::vector<std::string> mods;
 	int length_ms = 0;
 	Hits hits;
 	double stars = 0.0;

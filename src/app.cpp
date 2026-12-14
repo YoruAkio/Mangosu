@@ -28,6 +28,7 @@ Application::Application(Config config, CliOverrides overrides,
 
 Application::~Application() {
 	display_.focus_changed = nullptr;
+	mods_.reset();
 	stats_.reset();
 	now_playing_.reset();
 	tosu_.reset();
@@ -60,11 +61,15 @@ bool Application::initialize() {
 	stats_ = std::make_unique<StatsPanel>(display_, theme_, config_.hits,
 										  config_.margin, config_.stats.x,
 										  config_.stats.y);
+	mods_ =
+		std::make_unique<ModsPanel>(display_, theme_, *stats_, config_.margin);
 	display_.output_changed = [this] {
 		if (now_playing_)
 			now_playing_->mark_dirty();
 		if (stats_)
 			stats_->mark_dirty();
+		if (mods_)
+			mods_->mark_dirty();
 	};
 	display_.focus_changed = [this] {
 		if (has_state_)
@@ -88,15 +93,23 @@ void Application::apply_state(const GameState &state) {
 	const GameState &display = visible ? state : hidden_state;
 	now_playing_->set_state(display);
 	stats_->set_state(display);
+	mods_->set_state(display);
 }
 
 void Application::render_panels() {
 	if (now_playing_->dirty())
 		now_playing_->render();
+	PanelPlacement before = stats_->placement();
 	if (stats_->dirty())
 		stats_->render();
+	if (!(stats_->placement() == before))
+		mods_->mark_dirty();
+	if (mods_->dirty())
+		mods_->render();
 	if (stats_->animating())
 		stats_->mark_dirty();
+	if (mods_->animating())
+		mods_->mark_dirty();
 }
 
 bool Application::rebuild_panels() {
@@ -106,10 +119,13 @@ bool Application::rebuild_panels() {
 	auto stats = std::make_unique<StatsPanel>(display_, theme_, config_.hits,
 											  config_.margin, config_.stats.x,
 											  config_.stats.y);
-	if (now_playing->closed() || stats->closed())
+	auto mods =
+		std::make_unique<ModsPanel>(display_, theme_, *stats, config_.margin);
+	if (now_playing->closed() || stats->closed() || mods->closed())
 		return false;
 
 	now_playing_ = std::move(now_playing);
+	mods_ = std::move(mods);
 	stats_ = std::move(stats);
 	if (has_state_)
 		apply_state(state_);
@@ -154,13 +170,14 @@ void Application::check_config_reload() {
 void Application::event_loop() {
 	using Clock = std::chrono::steady_clock;
 	auto frame_interval = [this] {
-		return stats_->animating() ? std::chrono::milliseconds(16)
-								   : std::chrono::milliseconds(33);
+		return stats_->animating() || mods_->animating()
+				   ? std::chrono::milliseconds(16)
+				   : std::chrono::milliseconds(33);
 	};
 
 	auto last_render = Clock::now() - frame_interval();
 	auto any_dirty = [this] {
-		return now_playing_->dirty() || stats_->dirty();
+		return now_playing_->dirty() || stats_->dirty() || mods_->dirty();
 	};
 	auto next_config_check = Clock::now();
 
@@ -232,7 +249,7 @@ void Application::event_loop() {
 			last_render = now;
 		}
 
-		if (now_playing_->closed() || stats_->closed())
+		if (now_playing_->closed() || stats_->closed() || mods_->closed())
 			break;
 	}
 }

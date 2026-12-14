@@ -22,6 +22,15 @@ struct PanelSize {
 	bool operator==(const PanelSize &) const = default;
 };
 
+struct PanelPlacement {
+	int left = 0;
+	int top = 0;
+	uint32_t width = 0;
+	uint32_t height = 0;
+	bool visible = false;
+	bool operator==(const PanelPlacement &) const = default;
+};
+
 class Panel {
   public:
 	Panel(wayland::Display &display, const std::string &name_space, int margin,
@@ -34,6 +43,7 @@ class Panel {
 	bool dirty() const { return dirty_; }
 	bool closed() const { return closed_; }
 	int scale() const;
+	const PanelPlacement &placement() const { return placement_; }
 	void render();
 
   protected:
@@ -45,6 +55,10 @@ class Panel {
 	virtual Size measure(render::Painter &painter) = 0;
 	virtual void paint(render::Painter &painter, uint32_t width,
 					   uint32_t height) = 0;
+	// places the panel in output coordinates; the default centres it on
+	// position_x and position_y
+	virtual void position(uint32_t width, uint32_t height, int &left,
+						  int &top) const;
 
 	int screen_width() const;
 	int screen_height() const;
@@ -75,6 +89,7 @@ class Panel {
 
 	PanelSize requested_;
 	PanelSize configured_;
+	PanelPlacement placement_;
 	bool dirty_ = true;
 	bool visible_ = false;
 	bool closed_ = false;

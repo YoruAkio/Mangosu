@@ -2,6 +2,7 @@
 #define MANGOSU_APP_H
 
 #include "config.h"
+#include "overlay/mods_panel.h"
 #include "overlay/now_playing_panel.h"
 #include "overlay/stats_panel.h"
 #include "render/theme.h"
@@ -35,6 +36,7 @@ class Application {
 	wayland::Display display_;
 	std::unique_ptr<NowPlayingPanel> now_playing_;
 	std::unique_ptr<StatsPanel> stats_;
+	std::unique_ptr<ModsPanel> mods_;
 	std::unique_ptr<tosu::Client> tosu_;
 	GameState state_;
 	bool has_state_ = false;

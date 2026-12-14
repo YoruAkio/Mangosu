@@ -57,6 +57,12 @@ padding_x = 12
 padding_y = 10
 radius = 16
 
+[mods]
+# icon size and how the mods bar sits on the stats panel
+icon_size = 22
+right_inset = 0
+overlap = 9
+
 [hits]
 # show or hide each counter; hidden counters are removed from the layout
 great = true        # 300
@@ -461,6 +467,14 @@ bool read_config_file(const std::string &path, Config &config,
 			(*hits)["slider_break"].value_or(loaded.hits.slider_break);
 	}
 
+	if (const toml::table *mods = table["mods"].as_table()) {
+		loaded.mods.icon_size =
+			(*mods)["icon_size"].value_or(loaded.mods.icon_size);
+		loaded.mods.right_inset =
+			(*mods)["right_inset"].value_or(loaded.mods.right_inset);
+		loaded.mods.overlap = (*mods)["overlap"].value_or(loaded.mods.overlap);
+	}
+
 	config = std::move(loaded);
 	return true;
 }
@@ -514,6 +528,13 @@ void sanitize_config(Config &config) {
 		non_negative(config.stats.padding_y, defaults.stats.padding_y);
 	config.stats.radius =
 		non_negative(config.stats.radius, defaults.stats.radius);
+
+	config.mods.icon_size =
+		positive_size(config.mods.icon_size, defaults.mods.icon_size);
+	config.mods.right_inset =
+		non_negative(config.mods.right_inset, defaults.mods.right_inset);
+	if (!std::isfinite(config.mods.overlap))
+		config.mods.overlap = defaults.mods.overlap;
 }
 
 ConfigStamp file_stamp(const std::string &path) {

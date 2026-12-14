@@ -35,6 +35,13 @@ struct StatsConfig {
 	bool operator==(const StatsConfig &) const = default;
 };
 
+struct ModsConfig {
+	double icon_size = 22.0;
+	double right_inset = 0.0;
+	double overlap = 9.0;
+	bool operator==(const ModsConfig &) const = default;
+};
+
 struct AlwaysShowConfig {
 	bool menu = false;
 	bool song_select = false;
@@ -54,6 +61,7 @@ struct Config {
 	bool hide_when_unfocused = true;
 	NowPlayingConfig now_playing;
 	StatsConfig stats;
+	ModsConfig mods;
 	HitVisibility hits;
 	bool operator==(const Config &) const = default;
 };

@@ -14,6 +14,9 @@ project(
 cpp = meson.get_compiler('cpp')
 
 add_project_arguments(
+	'-DMANGOSU_ASSETS_DIR="@0@"'.format(
+		meson.project_source_root() / 'assets',
+	),
 	'-DMANGOSU_FONT_DIR="@0@"'.format(
 		meson.project_source_root() / 'assets' / 'fonts',
 	),
@@ -38,11 +41,14 @@ executable(
 		'src/main.cpp',
 		'src/app.cpp',
 		'src/config.cpp',
+		'src/overlay/mods_panel.cpp',
 		'src/overlay/now_playing_panel.cpp',
 		'src/overlay/panel.cpp',
 		'src/overlay/stats_panel.cpp',
+		'src/render/assets.cpp',
 		'src/render/color.cpp',
 		'src/render/fonts.cpp',
+		'src/render/mod_icons.cpp',
 		'src/render/painter.cpp',
 		'src/render/rolling_number.cpp',
 		'src/render/theme.cpp',

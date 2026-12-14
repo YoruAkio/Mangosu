@@ -113,6 +113,28 @@ Panel::Size Panel::measure_content() {
 }
 
 void Panel::update_margins(uint32_t width, uint32_t height) {
+	int left = margin_;
+	int top = margin_;
+	position(width, height, left, top);
+	left = std::max(left, margin_);
+	top = std::max(top, margin_);
+
+	placement_.left = left;
+	placement_.top = top;
+	placement_.width = width;
+	placement_.height = height;
+	placement_.visible = visible_;
+
+	if (top == margin_top_ && left == margin_left_)
+		return;
+
+	margin_top_ = top;
+	margin_left_ = left;
+	zwlr_layer_surface_v1_set_margin(layer_, top, 0, 0, left);
+}
+
+void Panel::position(uint32_t width, uint32_t height, int &left,
+					 int &top) const {
 	int screen_width = this->screen_width();
 	int screen_height = this->screen_height();
 	int panel_width = static_cast<int>(width);
@@ -126,15 +148,8 @@ void Panel::update_margins(uint32_t width, uint32_t height) {
 		std::lround(screen_height * position_y_ - panel_height / 2.0));
 	int max_left = std::max(screen_width - panel_width - margin_, margin_);
 	int max_top = std::max(screen_height - panel_height - margin_, margin_);
-	int left = std::clamp(target_left, margin_, max_left);
-	int top = std::clamp(target_top, margin_, max_top);
-
-	if (top == margin_top_ && left == margin_left_)
-		return;
-
-	margin_top_ = top;
-	margin_left_ = left;
-	zwlr_layer_surface_v1_set_margin(layer_, top, 0, 0, left);
+	left = std::clamp(target_left, margin_, max_left);
+	top = std::clamp(target_top, margin_, max_top);
 }
 
 void Panel::render() {

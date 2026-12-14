@@ -22,8 +22,11 @@ struct Theme {
 	TextStyle hit_count;
 	TextStyle pp;
 	TextStyle pp_suffix;
+	TextStyle mod_label;
 
 	Color panel;
+	Color mod_panel;
+	Color mod_icon;
 	Color great;
 	Color ok;
 	Color meh;
@@ -35,6 +38,11 @@ struct Theme {
 	double radius = 16.0;
 	double padding_x = 12.0;
 	double padding_y = 12.0;
+	double mod_icon_size = 22.0;
+	double mod_padding = 6.0;
+	double mod_gap = 6.0;
+	double mod_right_inset = 0.0;
+	double mod_overlap = 9.0;
 
 	static Theme from_config(const Config &config);
 };
