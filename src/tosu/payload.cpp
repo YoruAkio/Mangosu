@@ -239,6 +239,9 @@ std::optional<GameState> parse_payload(std::string_view text) {
 	const auto &pp = object_field(play, "pp");
 	state.pp = number_field(pp, "current");
 	state.pp_fc = number_field(pp, "fc");
+	const auto &performance_accuracy =
+		object_field(object_field(document, "performance"), "accuracy");
+	state.pp_fc_selected = number_field(performance_accuracy, "100");
 	state.mods = parse_mods(play, results);
 
 	return state;

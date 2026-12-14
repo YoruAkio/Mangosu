@@ -31,6 +31,10 @@ struct GameState {
 	double stars = 0.0;
 	double pp = 0.0;
 	double pp_fc = 0.0;
+	// 100% performance for the beatmap currently selected in the menus;
+	// tosu's play.pp.fc only refreshes after a play, so it goes stale when
+	// the selection changes in song select
+	double pp_fc_selected = 0.0;
 	double progress = 0.0;
 	bool operator==(const GameState &) const = default;
 };

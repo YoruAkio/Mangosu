@@ -49,17 +49,23 @@ void StatsPanel::set_state(const GameState &state) {
 					   state_.title != state.title ||
 					   state_.version != state.version;
 	// entering a play snaps to its own values; pages such as result and song
-	// select roll between each other instead
+	// select roll between each other instead, including when the selected
+	// beatmap changes in song select
 	bool entered_game = initialized_ && state.in_game && !state_.in_game;
-	bool reset = map_changed || entered_game;
+	bool song_select_change = initialized_ && state.in_song_select &&
+							  state_.in_song_select && map_changed;
+	bool reset = (map_changed && !song_select_change) || entered_game;
 
 	const std::array<int, 5> values = {
 		state.hits.great, state.hits.ok,		   state.hits.meh,
 		state.hits.miss,  state.hits.slider_break,
 	};
-	// song select shows the 100% fc maximum, gameplay shows the live value
-	// including the initial zero before the first object is hit
-	double pp = state.in_song_select ? state.pp_fc : state.pp;
+	// song select shows the selected beatmap's 100% value; tosu keeps
+	// play.pp.fc from the last play, so it goes stale after changing songs
+	double pp =
+		state.in_song_select
+			? (state.pp_fc_selected > 0.0 ? state.pp_fc_selected : state.pp_fc)
+			: state.pp;
 	int pp_value = std::max(0, static_cast<int>(std::lround(pp)));
 
 	for (size_t i = 0; i < hits_.size(); i++) {
