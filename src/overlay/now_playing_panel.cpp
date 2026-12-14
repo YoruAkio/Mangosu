@@ -33,10 +33,8 @@ void NowPlayingPanel::build(render::Painter &painter) {
 	if (layout_.text.empty())
 		return;
 
-	layout_.width = painter.text_width(layout_.text, theme_.now_playing) +
-					2.0 * theme_.ui_scale;
-	layout_.height =
-		painter.line_height(theme_.now_playing) + 2.0 * theme_.ui_scale;
+	layout_.width = painter.text_width(layout_.text, theme_.now_playing);
+	layout_.height = painter.line_height(theme_.now_playing);
 	layout_.visible = true;
 }
 
@@ -48,10 +46,6 @@ Panel::Size NowPlayingPanel::measure(render::Painter &painter) {
 }
 
 void NowPlayingPanel::paint(render::Painter &painter, uint32_t, uint32_t) {
-	double scale = theme_.ui_scale;
-	TextStyle shadow = theme_.now_playing;
-	shadow.color = Color{0.0, 0.0, 0.0, 0.45};
-	painter.draw_text(layout_.text, shadow, 1.0 * scale, 1.5 * scale);
 	painter.draw_text(layout_.text, theme_.now_playing, 0.0, 0.0);
 }
 

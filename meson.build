@@ -43,6 +43,7 @@ executable(
 		'src/render/color.cpp',
 		'src/render/fonts.cpp',
 		'src/render/painter.cpp',
+		'src/render/rolling_number.cpp',
 		'src/render/theme.cpp',
 		'src/tosu/client.cpp',
 		'src/tosu/payload.cpp',

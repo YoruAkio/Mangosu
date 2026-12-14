@@ -2,10 +2,10 @@
 #define MANGOSU_OVERLAY_STATS_PANEL_H
 
 #include "overlay/panel.h"
+#include "render/rolling_number.h"
 #include "render/theme.h"
 #include "tosu/game_state.h"
-#include <string>
-#include <vector>
+#include <array>
 
 namespace mangosu {
 
@@ -14,6 +14,7 @@ class StatsPanel : public Panel {
 	StatsPanel(wayland::Display &display, const Theme &theme, int margin,
 			   double position);
 	void set_state(const GameState &state);
+	bool animating() const;
 
   protected:
 	Size measure(render::Painter &painter) override;
@@ -21,29 +22,43 @@ class StatsPanel : public Panel {
 			   uint32_t height) override;
 
   private:
+	struct Column {
+		render::RollingNumber *roll = nullptr;
+		TextStyle style;
+		render::NumberMetrics metrics;
+		double center = 0.0;
+		double content_width = 0.0;
+	};
+
 	struct Layout {
 		bool visible = false;
 		double width = 0.0;
 		double height = 0.0;
-		double row_top = 0.0;
-		double column_width = 0.0;
+		double baseline = 0.0;
 		double divider_x = 0.0;
 		double divider_top = 0.0;
 		double divider_height = 0.0;
-		double pp_x = 0.0;
+		double pp_right = 0.0;
+		double pp_suffix_x = 0.0;
+		double pp_suffix_ascent = 0.0;
 		double bar_x = 0.0;
 		double bar_y = 0.0;
 		double bar_width = 0.0;
 		double bar_height = 0.0;
-		std::vector<std::string> numbers;
-		std::string pp_text;
+		TextStyle pp_style;
+		render::NumberMetrics pp_metrics;
 	};
 
 	void build(render::Painter &painter);
 
 	const Theme &theme_;
 	GameState state_;
+	std::array<render::RollingNumber, 4> hits_;
+	render::RollingNumber pp_;
+	std::array<Column, 4> columns_{};
 	Layout layout_;
+	bool needs_layout_ = true;
+	bool initialized_ = false;
 };
 
 } // namespace mangosu

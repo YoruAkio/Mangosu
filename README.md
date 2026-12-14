@@ -12,6 +12,10 @@ with a normal screen capture.
   no background panel.
 - Stats panel: great / ok / meh / miss counts as colored numbers, a divider,
   the current pp on the right and a map progress bar along the bottom.
+- Counters are odometer style: digits roll up when a count grows, down when it
+  shrinks, and retarget smoothly during fast updates. All counters share one
+  compact size and the panel keeps a fixed width; a number only shrinks if it
+  outgrows its reserved digits.
 - Uses the bundled [Allo](https://allo.joshpuckett.me) font, loaded at startup
   through fontconfig, with a system font fallback.
 - Reads the tosu v2 WebSocket API (`/websocket/v2`), reconnects automatically.
@@ -66,9 +70,11 @@ Examples:
 ## Layout
 
 - The now playing line is anchored to the top edge, centered horizontally and
-  ellipsized when it gets too long. It has a subtle shadow but no panel.
+  ellipsized when it gets too long. Plain text with no panel.
 - The stats panel is anchored to the top right corner. Its center is placed at
-  `--position` of the output height and clamped so it stays on screen.
+  `--position` of the output height and clamped so it stays on screen. Its
+  width is fixed: each counter reserves space for its usual digit count, so
+  the panel does not reflow as values change.
 - The bottom bar shows the current position in the song, using
   `beatmap.time.live` and the map length from tosu.
 - While no play is running, the pp value falls back to the FC pp reported by
@@ -82,7 +88,7 @@ src/
 ├── app.cpp, app.h            Event loop and panel wiring
 ├── config.cpp, config.h      Command line options
 ├── overlay/                  Layer surface panels and their layout
-├── render/                   Cairo/pango painter, theme, bundled fonts
+├── render/                   Cairo/pango painter, theme, fonts, rolling digits
 ├── tosu/                     WebSocket client and payload parsing
 ├── util/                     Number formatting
 └── wayland/                  Registry, outputs, shm buffers and layer shell

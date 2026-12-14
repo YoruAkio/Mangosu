@@ -22,21 +22,23 @@ Theme Theme::from_config(const Config &config) {
 	Color bright{0.96, 0.965, 0.98, 1.0};
 	theme.now_playing = TextStyle{
 		.family = config.font,
-		.size = 24.0 * scale,
+		.size = 22.0 * scale,
 		.weight = FontWeight::SemiBold,
 		.color = bright,
 	};
 	theme.hit_count = TextStyle{
 		.family = config.font,
-		.size = 31.0 * scale,
+		.size = 26.0 * scale,
 		.weight = FontWeight::Bold,
 		.color = bright,
+		.tabular = true,
 	};
 	theme.pp = TextStyle{
 		.family = config.font,
-		.size = 31.0 * scale,
+		.size = 26.0 * scale,
 		.weight = FontWeight::Bold,
 		.color = bright,
+		.tabular = true,
 	};
 	return theme;
 }

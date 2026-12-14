@@ -33,6 +33,7 @@ class Painter {
 	double text_width(std::string_view text, const TextStyle &style);
 	double text_height(std::string_view text, const TextStyle &style);
 	double line_height(const TextStyle &style);
+	double ascent(const TextStyle &style);
 
 	// shrinks the text and appends an ellipsis until it fits max_width
 	std::string fit_text(std::string_view text, const TextStyle &style,
@@ -40,10 +41,15 @@ class Painter {
 
 	void draw_text(std::string_view text, const TextStyle &style, double x,
 				   double top);
+	void draw_text(std::string_view text, const TextStyle &style,
+				   const Color &color, double x, double top);
 	void draw_text_right(std::string_view text, const TextStyle &style,
 						 double right, double top);
 	void draw_text_centered(std::string_view text, const TextStyle &style,
 							double center_x, double top);
+
+	void clip_rect(double x, double y, double width, double height);
+	void restore_state();
 
   private:
 	void apply_style(std::string_view text, const TextStyle &style);

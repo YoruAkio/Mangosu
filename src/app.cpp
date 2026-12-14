@@ -66,15 +66,22 @@ void Application::apply_state(const GameState &state) {
 }
 
 void Application::render_panels() {
-	now_playing_->render();
-	stats_->render();
+	if (now_playing_->dirty())
+		now_playing_->render();
+	if (stats_->dirty())
+		stats_->render();
+	if (stats_->animating())
+		stats_->mark_dirty();
 }
 
 void Application::event_loop() {
 	using Clock = std::chrono::steady_clock;
-	constexpr auto frame_interval = std::chrono::milliseconds(33);
+	auto frame_interval = [this] {
+		return stats_->animating() ? std::chrono::milliseconds(16)
+								   : std::chrono::milliseconds(33);
+	};
 
-	auto last_render = Clock::now() - frame_interval;
+	auto last_render = Clock::now() - frame_interval();
 	auto any_dirty = [this] {
 		return now_playing_->dirty() || stats_->dirty();
 	};
@@ -96,7 +103,7 @@ void Application::event_loop() {
 		int timeout = 200;
 		auto now = Clock::now();
 		if (any_dirty()) {
-			auto due = last_render + frame_interval;
+			auto due = last_render + frame_interval();
 			timeout =
 				now >= due
 					? 0
@@ -136,7 +143,7 @@ void Application::event_loop() {
 		}
 
 		now = Clock::now();
-		if (any_dirty() && now - last_render >= frame_interval) {
+		if (any_dirty() && now - last_render >= frame_interval()) {
 			render_panels();
 			last_render = now;
 		}

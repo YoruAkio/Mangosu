@@ -14,6 +14,7 @@ struct TextStyle {
 	double size = 14.0;
 	FontWeight weight = FontWeight::Regular;
 	Color color;
+	bool tabular = false;
 };
 
 struct Theme {

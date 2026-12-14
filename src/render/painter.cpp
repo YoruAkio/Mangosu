@@ -125,7 +125,15 @@ void Painter::apply_style(std::string_view text, const TextStyle &style) {
 	pango_layout_set_text(layout_, text.data(), static_cast<int>(text.size()));
 	pango_layout_set_width(layout_, -1);
 	pango_layout_set_ellipsize(layout_, PANGO_ELLIPSIZE_NONE);
-	pango_layout_set_attributes(layout_, nullptr);
+	if (style.tabular) {
+		PangoAttrList *attributes = pango_attr_list_new();
+		pango_attr_list_insert(attributes,
+							   pango_attr_font_features_new("tnum"));
+		pango_layout_set_attributes(layout_, attributes);
+		pango_attr_list_unref(attributes);
+	} else {
+		pango_layout_set_attributes(layout_, nullptr);
+	}
 }
 
 double Painter::text_width(std::string_view text, const TextStyle &style) {
@@ -146,6 +154,12 @@ double Painter::line_height(const TextStyle &style) {
 	return text_height("Ag", style);
 }
 
+double Painter::ascent(const TextStyle &style) {
+	apply_style("0", style);
+	return pango_layout_get_baseline(layout_) /
+		   static_cast<double>(PANGO_SCALE);
+}
+
 std::string Painter::fit_text(std::string_view text, const TextStyle &style,
 							  double max_width) {
 	std::string result(text);
@@ -163,8 +177,13 @@ std::string Painter::fit_text(std::string_view text, const TextStyle &style,
 
 void Painter::draw_text(std::string_view text, const TextStyle &style, double x,
 						double top) {
+	draw_text(text, style, style.color, x, top);
+}
+
+void Painter::draw_text(std::string_view text, const TextStyle &style,
+						const Color &color, double x, double top) {
 	apply_style(text, style);
-	set_source(style.color);
+	set_source(color);
 	cairo_move_to(cairo_, x, top);
 	pango_cairo_show_layout(cairo_, layout_);
 }
@@ -180,5 +199,13 @@ void Painter::draw_text_centered(std::string_view text, const TextStyle &style,
 	double width = text_width(text, style);
 	draw_text(text, style, center_x - width / 2.0, top);
 }
+
+void Painter::clip_rect(double x, double y, double width, double height) {
+	cairo_save(cairo_);
+	cairo_rectangle(cairo_, x, y, width, height);
+	cairo_clip(cairo_);
+}
+
+void Painter::restore_state() { cairo_restore(cairo_); }
 
 } // namespace mangosu::render

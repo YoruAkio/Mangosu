@@ -166,6 +166,7 @@ void Panel::render() {
 		requested_ = wanted;
 		zwlr_layer_surface_v1_set_size(layer_, wanted.width, wanted.height);
 		wl_surface_commit(surface_);
+		return;
 	}
 
 	if (configured_.width == 0 || configured_.height == 0)
