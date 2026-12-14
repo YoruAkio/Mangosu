@@ -1,21 +1,24 @@
 # mangosu
 
 Native Wayland overlay for osu! that reads live data from
-[tosu](https://github.com/tosuapp/tosu). It draws the current beatmap at the
-top center of the screen and a hit counter, pp and progress panel on the lower
-right. Both surfaces are click-through layers, so they can be captured by OBS
-with a normal screen capture.
+[tosu](https://github.com/tosuapp/tosu). It draws the current beatmap near the
+top centre of the screen and a hit counter, pp and progress panel on the lower
+right. Both panels can be moved and resized from the config. Both surfaces are
+click-through layers, so they can be captured by OBS with a normal screen
+capture.
 
 ## Features
 
 - Now playing line: `artist - title [ difficulty ] ( stars★ )`, plain text,
-  no background panel.
+  no background panel. Position and font size come from the config.
 - Stats panel: white great / ok / meh / miss counters on the left, each with a
   short colored accent bar underneath, a large pp number with a smaller `pp`
   suffix on the right, and a progress bar under the hit counters only. Slider
   breaks are available as an optional extra counter, hidden by default.
 - Hit counters can be toggled in the config file; hidden counters are removed
   and the remaining columns close up automatically.
+- Both panels can be moved with normalised `x` / `y` coordinates. Hit, pp,
+  suffix and title fonts, panel padding and corner radius are configurable.
 - Counters and pp are odometer style: digits roll up when a value grows, down
   when it shrinks, and retarget smoothly during fast updates. The panel keeps a
   fixed size; the pp number is right-aligned so new digits grow to the left.
@@ -59,9 +62,9 @@ Run it:
 | `-u, --url URL` | tosu address, `host:port` or a full `ws://` URL | `ws://127.0.0.1:24050/websocket/v2` |
 | `-F, --font FAMILY` | now playing font family | `Allo` |
 | `-b, --background COLOR` | panel color as `#RRGGBB` or `#RRGGBBAA` | `#0B0C12E6` |
-| `-m, --margin PX` | distance from the screen edges | `24` |
+| `-m, --margin PX` | minimum distance from the screen edges | `24` |
 | `-p, --position FRAC` | vertical center of the stats panel, 0 to 1 | `0.75` |
-| `-s, --scale FACTOR` | extra UI scale multiplier | `1.0` |
+| `-s, --scale FACTOR` | multiplier applied to every font and panel size | `1.0` |
 | `-h, --help` | print usage | |
 
 Examples:
@@ -88,8 +91,24 @@ url = "ws://127.0.0.1:24050/websocket/v2"
 font = "Allo"
 background = "#0B0C12E6"
 margin = 24
-position = 0.75
 scale = 1.0
+
+[now_playing]
+# centre of the title on screen, 0 = left/top edge, 1 = right/bottom edge
+x = 0.5
+y = 0.0
+font_size = 22
+
+[stats]
+# centre of the stats panel; values are clamped so the panel stays on screen
+x = 1.0
+y = 0.75
+hit_font_size = 20
+pp_font_size = 40
+pp_suffix_font_size = 30
+padding_x = 12
+padding_y = 10
+radius = 16
 
 [hits]
 great = true        # 300
@@ -99,16 +118,25 @@ miss = true         # 0
 slider_break = false
 ```
 
+`x` and `y` place the centre of each panel at that fraction of the output.
+The defaults put the title at the top centre and the stats panel at the right
+edge, vertically at 75%. The `margin` value is the minimum gap kept between a
+panel and the screen edge. `scale` multiplies all configured sizes, so it can
+be used for a quick global resize on top of the per-font values. The stats
+panel sizes itself from its content, fonts and padding.
+
 The file is checked every 250 ms while mangosu runs; saving a valid change
 applies it without a restart. Hidden hit counters are removed from the panel
 and the remaining columns close up automatically.
 
+Older configs with a top-level `position = 0.75` still work; it is used as the
+stats panel's `y` when `[stats] y` is absent.
+
 ## Layout
 
-- The now playing line is anchored to the top edge, centered horizontally and
+- The now playing line is centered at its configured `[now_playing]` position,
   ellipsized when it gets too long. Plain text with no panel.
-- The stats panel is anchored to the top right corner. Its center is placed at
-  `position` of the output height and clamped so it stays on screen. Visible
+- The stats panel is centered at its configured `[stats]` position. Visible
   white hit counters sit in fixed columns with colored accent bars underneath,
   the pp number and its smaller suffix are pinned to the right edge, and the
   progress bar spans only the hit counters. Counters, pp and progress bar share

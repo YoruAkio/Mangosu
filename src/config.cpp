@@ -1,5 +1,7 @@
 #include "config.h"
+#include <algorithm>
 #include <climits>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -24,8 +26,24 @@ url = "ws://127.0.0.1:24050/websocket/v2"
 font = "Allo"
 background = "#0B0C12E6"
 margin = 24
-position = 0.75
 scale = 1.0
+
+[now_playing]
+# centre of the title on screen, 0 = left/top edge, 1 = right/bottom edge
+x = 0.5
+y = 0.0
+font_size = 22
+
+[stats]
+# centre of the stats panel; values are clamped so the panel stays on screen
+x = 1.0
+y = 0.75
+hit_font_size = 20
+pp_font_size = 40
+pp_suffix_font_size = 30
+padding_x = 12
+padding_y = 10
+radius = 16
 
 [hits]
 # show or hide each counter; hidden counters are removed from the layout
@@ -49,8 +67,9 @@ void print_usage(FILE *stream) {
 		"  -F, --font FAMILY    now playing font family (default Allo)\n"
 		"  -b, --background C   panel color as #RRGGBB or #RRGGBBAA (default "
 		"#0B0C12E6)\n"
-		"  -m, --margin PX      distance from the screen edges (default 24)\n"
-		"  -p, --position FRAC  vertical center of the stats panel (default "
+		"  -m, --margin PX      minimum distance from the screen edges "
+		"(default 24)\n"
+		"  -p, --position FRAC  vertical centre of the stats panel (default "
 		"0.75)\n"
 		"  -s, --scale FACTOR   UI scale multiplier (default 1.0)\n"
 		"  -h, --help           print this help\n");
@@ -68,6 +87,24 @@ std::string executable_dir() {
 	if (slash == std::string::npos)
 		return {};
 	return result.substr(0, slash);
+}
+
+double clamped_unit(double value, double fallback) {
+	if (!std::isfinite(value))
+		return fallback;
+	return std::clamp(value, 0.0, 1.0);
+}
+
+double positive_size(double value, double fallback) {
+	if (!std::isfinite(value) || value <= 0.0)
+		return fallback;
+	return value;
+}
+
+double non_negative(double value, double fallback) {
+	if (!std::isfinite(value))
+		return fallback;
+	return std::max(value, 0.0);
 }
 
 } // namespace
@@ -105,7 +142,7 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 			overrides.margin = std::atoi(optarg);
 			break;
 		case 'p':
-			overrides.position = std::atof(optarg);
+			overrides.stats_y = std::atof(optarg);
 			break;
 		case 's':
 			overrides.ui_scale = std::atof(optarg);
@@ -185,8 +222,36 @@ bool read_config_file(const std::string &path, Config &config,
 	loaded.background = table["background"].value_or(loaded.background);
 	loaded.margin =
 		static_cast<int>(table["margin"].value_or<int64_t>(loaded.margin));
-	loaded.position = table["position"].value_or(loaded.position);
 	loaded.ui_scale = table["scale"].value_or(loaded.ui_scale);
+
+	// older configs only had the stats vertical position at the top level
+	loaded.stats.y = table["position"].value_or(loaded.stats.y);
+
+	if (const toml::table *now_playing = table["now_playing"].as_table()) {
+		loaded.now_playing.x =
+			(*now_playing)["x"].value_or(loaded.now_playing.x);
+		loaded.now_playing.y =
+			(*now_playing)["y"].value_or(loaded.now_playing.y);
+		loaded.now_playing.font_size =
+			(*now_playing)["font_size"].value_or(loaded.now_playing.font_size);
+	}
+
+	if (const toml::table *stats = table["stats"].as_table()) {
+		loaded.stats.x = (*stats)["x"].value_or(loaded.stats.x);
+		loaded.stats.y = (*stats)["y"].value_or(loaded.stats.y);
+		loaded.stats.hit_font_size =
+			(*stats)["hit_font_size"].value_or(loaded.stats.hit_font_size);
+		loaded.stats.pp_font_size =
+			(*stats)["pp_font_size"].value_or(loaded.stats.pp_font_size);
+		loaded.stats.pp_suffix_font_size =
+			(*stats)["pp_suffix_font_size"].value_or(
+				loaded.stats.pp_suffix_font_size);
+		loaded.stats.padding_x =
+			(*stats)["padding_x"].value_or(loaded.stats.padding_x);
+		loaded.stats.padding_y =
+			(*stats)["padding_y"].value_or(loaded.stats.padding_y);
+		loaded.stats.radius = (*stats)["radius"].value_or(loaded.stats.radius);
+	}
 
 	if (const toml::table *hits = table["hits"].as_table()) {
 		loaded.hits.great = (*hits)["great"].value_or(loaded.hits.great);
@@ -210,8 +275,8 @@ void apply_cli_overrides(Config &config, const CliOverrides &overrides) {
 		config.background = *overrides.background;
 	if (overrides.margin)
 		config.margin = *overrides.margin;
-	if (overrides.position)
-		config.position = *overrides.position;
+	if (overrides.stats_y)
+		config.stats.y = *overrides.stats_y;
 	if (overrides.ui_scale)
 		config.ui_scale = *overrides.ui_scale;
 }
@@ -226,10 +291,30 @@ void sanitize_config(Config &config) {
 		config.background = defaults.background;
 	if (config.margin < 0)
 		config.margin = 0;
-	if (config.position < 0.0 || config.position > 1.0)
-		config.position = defaults.position;
-	if (config.ui_scale <= 0.0)
+	if (!std::isfinite(config.ui_scale) || config.ui_scale <= 0.0)
 		config.ui_scale = defaults.ui_scale;
+
+	config.now_playing.x =
+		clamped_unit(config.now_playing.x, defaults.now_playing.x);
+	config.now_playing.y =
+		clamped_unit(config.now_playing.y, defaults.now_playing.y);
+	config.now_playing.font_size = positive_size(
+		config.now_playing.font_size, defaults.now_playing.font_size);
+
+	config.stats.x = clamped_unit(config.stats.x, defaults.stats.x);
+	config.stats.y = clamped_unit(config.stats.y, defaults.stats.y);
+	config.stats.hit_font_size =
+		positive_size(config.stats.hit_font_size, defaults.stats.hit_font_size);
+	config.stats.pp_font_size =
+		positive_size(config.stats.pp_font_size, defaults.stats.pp_font_size);
+	config.stats.pp_suffix_font_size = positive_size(
+		config.stats.pp_suffix_font_size, defaults.stats.pp_suffix_font_size);
+	config.stats.padding_x =
+		non_negative(config.stats.padding_x, defaults.stats.padding_x);
+	config.stats.padding_y =
+		non_negative(config.stats.padding_y, defaults.stats.padding_y);
+	config.stats.radius =
+		non_negative(config.stats.radius, defaults.stats.radius);
 }
 
 ConfigStamp file_stamp(const std::string &path) {

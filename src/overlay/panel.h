@@ -24,8 +24,8 @@ struct PanelSize {
 
 class Panel {
   public:
-	Panel(wayland::Display &display, const std::string &name_space,
-		  uint32_t anchor, int margin, double vertical_position);
+	Panel(wayland::Display &display, const std::string &name_space, int margin,
+		  double x, double y);
 	virtual ~Panel();
 	Panel(const Panel &) = delete;
 	Panel &operator=(const Panel &) = delete;
@@ -48,6 +48,8 @@ class Panel {
 
 	int screen_width() const;
 	int screen_height() const;
+	int margin() const { return margin_; }
+	double position_x() const { return position_x_; }
 
   private:
 	static void handle_configure(void *data, zwlr_layer_surface_v1 *surface,
@@ -60,12 +62,12 @@ class Panel {
 							 wl_output *output);
 
 	Size measure_content();
-	void update_margins(uint32_t height);
+	void update_margins(uint32_t width, uint32_t height);
 
 	wayland::Display &display_;
-	uint32_t anchor_;
 	int margin_;
-	double vertical_position_;
+	double position_x_;
+	double position_y_;
 
 	wl_surface *surface_ = nullptr;
 	zwlr_layer_surface_v1 *layer_ = nullptr;
@@ -78,8 +80,6 @@ class Panel {
 	bool closed_ = false;
 
 	int margin_top_ = -1;
-	int margin_right_ = -1;
-	int margin_bottom_ = -1;
 	int margin_left_ = -1;
 
 	std::vector<std::unique_ptr<wayland::ShmBuffer>> buffers_;

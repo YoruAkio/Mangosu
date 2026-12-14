@@ -8,9 +8,8 @@
 namespace mangosu {
 
 Panel::Panel(wayland::Display &display, const std::string &name_space,
-			 uint32_t anchor, int margin, double vertical_position)
-	: display_(display), anchor_(anchor), margin_(margin),
-	  vertical_position_(vertical_position) {
+			 int margin, double x, double y)
+	: display_(display), margin_(margin), position_x_(x), position_y_(y) {
 	surface_ = wl_compositor_create_surface(display_.compositor());
 	if (!surface_) {
 		std::fprintf(stderr, "mangosu: unable to create wayland surface\n");
@@ -42,7 +41,9 @@ Panel::Panel(wayland::Display &display, const std::string &name_space,
 		.closed = handle_closed,
 	};
 	zwlr_layer_surface_v1_add_listener(layer_, &layer_listener, this);
-	zwlr_layer_surface_v1_set_anchor(layer_, anchor_);
+	zwlr_layer_surface_v1_set_anchor(layer_,
+									 ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
+										 ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT);
 	zwlr_layer_surface_v1_set_exclusive_zone(layer_, -1);
 	zwlr_layer_surface_v1_set_size(layer_, 1, 1);
 	wl_surface_commit(surface_);
@@ -111,39 +112,29 @@ Panel::Size Panel::measure_content() {
 	return size;
 }
 
-void Panel::update_margins(uint32_t height) {
-	int top = 0;
-	int right = 0;
-	int bottom = 0;
-	int left = 0;
-	if (anchor_ & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP)
-		top = margin_;
-	if (anchor_ & ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM)
-		bottom = margin_;
-	if (anchor_ & ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT)
-		left = margin_;
-	if (anchor_ & ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT)
-		right = margin_;
+void Panel::update_margins(uint32_t width, uint32_t height) {
+	int screen_width = this->screen_width();
+	int screen_height = this->screen_height();
+	int panel_width = static_cast<int>(width);
+	int panel_height = static_cast<int>(height);
 
-	if (vertical_position_ >= 0.0 &&
-		(anchor_ & ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP)) {
-		int screen = screen_height();
-		int panel = static_cast<int>(height);
-		int target = static_cast<int>(
-			std::lround(screen * vertical_position_ - panel / 2.0));
-		int max_top = std::max(screen - panel - margin_, margin_);
-		top = std::clamp(target, margin_, max_top);
-	}
+	// positions are the panel centre as a fraction of the output; margins keep
+	// the panel fully on screen no matter where that centre lands
+	int target_left = static_cast<int>(
+		std::lround(screen_width * position_x_ - panel_width / 2.0));
+	int target_top = static_cast<int>(
+		std::lround(screen_height * position_y_ - panel_height / 2.0));
+	int max_left = std::max(screen_width - panel_width - margin_, margin_);
+	int max_top = std::max(screen_height - panel_height - margin_, margin_);
+	int left = std::clamp(target_left, margin_, max_left);
+	int top = std::clamp(target_top, margin_, max_top);
 
-	if (top == margin_top_ && right == margin_right_ &&
-		bottom == margin_bottom_ && left == margin_left_)
+	if (top == margin_top_ && left == margin_left_)
 		return;
 
 	margin_top_ = top;
-	margin_right_ = right;
-	margin_bottom_ = bottom;
 	margin_left_ = left;
-	zwlr_layer_surface_v1_set_margin(layer_, top, right, bottom, left);
+	zwlr_layer_surface_v1_set_margin(layer_, top, 0, 0, left);
 }
 
 void Panel::render() {
@@ -160,7 +151,7 @@ void Panel::render() {
 			visible_ ? static_cast<uint32_t>(std::ceil(content.height)) : 1u,
 	};
 
-	update_margins(wanted.height);
+	update_margins(wanted.width, wanted.height);
 
 	if (!(wanted == requested_)) {
 		requested_ = wanted;

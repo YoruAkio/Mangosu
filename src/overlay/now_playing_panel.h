@@ -10,7 +10,8 @@ namespace mangosu {
 
 class NowPlayingPanel : public Panel {
   public:
-	NowPlayingPanel(wayland::Display &display, const Theme &theme, int margin);
+	NowPlayingPanel(wayland::Display &display, const Theme &theme, int margin,
+					double x, double y);
 	void set_state(const GameState &state);
 
   protected:

@@ -35,7 +35,6 @@ struct Theme {
 	double radius = 16.0;
 	double padding_x = 12.0;
 	double padding_y = 12.0;
-	double ui_scale = 1.0;
 
 	static Theme from_config(const Config &config);
 };

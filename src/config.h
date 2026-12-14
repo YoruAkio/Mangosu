@@ -16,13 +16,33 @@ struct HitVisibility {
 	bool operator==(const HitVisibility &) const = default;
 };
 
+struct NowPlayingConfig {
+	double x = 0.5;
+	double y = 0.0;
+	double font_size = 22.0;
+	bool operator==(const NowPlayingConfig &) const = default;
+};
+
+struct StatsConfig {
+	double x = 1.0;
+	double y = 0.75;
+	double hit_font_size = 20.0;
+	double pp_font_size = 40.0;
+	double pp_suffix_font_size = 30.0;
+	double padding_x = 12.0;
+	double padding_y = 10.0;
+	double radius = 16.0;
+	bool operator==(const StatsConfig &) const = default;
+};
+
 struct Config {
 	std::string url = "ws://127.0.0.1:24050/websocket/v2";
 	std::string font = "Allo";
 	std::string background = "#0B0C12E6";
 	int margin = 24;
-	double position = 0.75;
 	double ui_scale = 1.0;
+	NowPlayingConfig now_playing;
+	StatsConfig stats;
 	HitVisibility hits;
 	bool operator==(const Config &) const = default;
 };
@@ -33,7 +53,7 @@ struct CliOverrides {
 	std::optional<std::string> font;
 	std::optional<std::string> background;
 	std::optional<int> margin;
-	std::optional<double> position;
+	std::optional<double> stats_y;
 	std::optional<double> ui_scale;
 };
 

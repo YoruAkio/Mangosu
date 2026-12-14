@@ -53,10 +53,12 @@ bool Application::initialize() {
 		return false;
 	}
 
-	now_playing_ =
-		std::make_unique<NowPlayingPanel>(display_, theme_, config_.margin);
+	now_playing_ = std::make_unique<NowPlayingPanel>(
+		display_, theme_, config_.margin, config_.now_playing.x,
+		config_.now_playing.y);
 	stats_ = std::make_unique<StatsPanel>(display_, theme_, config_.hits,
-										  config_.margin, config_.position);
+										  config_.margin, config_.stats.x,
+										  config_.stats.y);
 	display_.output_changed = [this] {
 		if (now_playing_)
 			now_playing_->mark_dirty();
@@ -81,10 +83,12 @@ void Application::render_panels() {
 }
 
 bool Application::rebuild_panels() {
-	auto now_playing =
-		std::make_unique<NowPlayingPanel>(display_, theme_, config_.margin);
+	auto now_playing = std::make_unique<NowPlayingPanel>(
+		display_, theme_, config_.margin, config_.now_playing.x,
+		config_.now_playing.y);
 	auto stats = std::make_unique<StatsPanel>(display_, theme_, config_.hits,
-											  config_.margin, config_.position);
+											  config_.margin, config_.stats.x,
+											  config_.stats.y);
 	if (now_playing->closed() || stats->closed())
 		return false;
 

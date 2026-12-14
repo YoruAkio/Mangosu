@@ -1,14 +1,13 @@
 #include "overlay/now_playing_panel.h"
 #include "render/painter.h"
 #include "util/format.h"
+#include <algorithm>
 
 namespace mangosu {
 
 NowPlayingPanel::NowPlayingPanel(wayland::Display &display, const Theme &theme,
-								 int margin)
-	: Panel(display, "mangosu-now-playing", ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP,
-			margin, -1.0),
-	  theme_(theme) {}
+								 int margin, double x, double y)
+	: Panel(display, "mangosu-now-playing", margin, x, y), theme_(theme) {}
 
 void NowPlayingPanel::set_state(const GameState &state) {
 	state_ = state;
@@ -28,8 +27,16 @@ void NowPlayingPanel::build(render::Painter &painter) {
 	if (state_.stars > 0.0)
 		text += " ( " + format_decimal(state_.stars) + "\xE2\x98\x85 )";
 
-	layout_.text =
-		painter.fit_text(text, theme_.now_playing, screen_width() * 0.9);
+	// keep the line inside the space left and right of its requested centre;
+	// near an edge the panel clamps, so fall back to the full width
+	double screen = screen_width();
+	double centre = screen * position_x();
+	double edge = std::min(centre, screen - centre);
+	double max_width = screen * 0.9;
+	if (edge > margin()) {
+		max_width = std::min(max_width, 2.0 * (edge - margin()));
+	}
+	layout_.text = painter.fit_text(text, theme_.now_playing, max_width);
 	if (layout_.text.empty())
 		return;
 

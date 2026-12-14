@@ -11,6 +11,10 @@ namespace {
 constexpr std::array<int, 5> reserved_count_digits = {4, 3, 3, 3, 3};
 constexpr int reserved_pp_digits = 4;
 
+// layout constants are authored against the default font sizes and follow the
+// configured sizes through the ratios in build()
+constexpr double base_hit_font_size = 20.0;
+constexpr double base_pp_suffix_font_size = 30.0;
 constexpr double hit_column_width = 56.0;
 constexpr double group_gap = 16.0;
 constexpr double pp_gap = 2.0;
@@ -34,12 +38,9 @@ double now_seconds() {
 } // namespace
 
 StatsPanel::StatsPanel(wayland::Display &display, const Theme &theme,
-					   HitVisibility visibility, int margin, double position)
-	: Panel(display, "mangosu-stats",
-			ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
-				ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT,
-			margin, position),
-	  theme_(theme), visibility_(visibility) {}
+					   HitVisibility visibility, int margin, double x, double y)
+	: Panel(display, "mangosu-stats", margin, x, y), theme_(theme),
+	  visibility_(visibility) {}
 
 void StatsPanel::set_state(const GameState &state) {
 	double now = now_seconds();
@@ -119,11 +120,20 @@ void StatsPanel::build(render::Painter &painter) {
 	if (!state_.has_beatmap)
 		return;
 
-	double scale = theme_.ui_scale;
 	double padding_x = theme_.padding_x;
 	double padding_y = theme_.padding_y;
-	double column_width = hit_column_width * scale;
-	double gap = group_gap * scale;
+
+	// hit-only geometry follows the hit counter size; the pp suffix spacing
+	// follows the suffix size so independent font sizes keep their proportions
+	double hit_scale = theme_.hit_count.size / base_hit_font_size;
+	double suffix_scale = theme_.pp_suffix.size / base_pp_suffix_font_size;
+	double column_width = hit_column_width * hit_scale;
+	double gap = group_gap * hit_scale;
+	double suffix_gap = pp_gap * suffix_scale;
+	double bar_h = bar_height * hit_scale;
+	double bar_gap_px = bar_gap * hit_scale;
+	double dash_h = dash_height * hit_scale;
+	double dash_gap_px = dash_gap * hit_scale;
 
 	const render::NumberMetrics hit_metrics =
 		render::measure_number(painter, theme_.hit_count);
@@ -168,15 +178,12 @@ void StatsPanel::build(render::Painter &painter) {
 
 	double suffix_width = painter.text_width("pp", theme_.pp_suffix);
 	double pp_group_width = pp_base_metrics.cell_width * reserved_pp_digits +
-							pp_gap * scale + suffix_width;
+							suffix_gap + suffix_width;
 	if (!columns_.empty())
 		x += gap;
 	layout_.width = x + pp_group_width + padding_x;
 	layout_.pp_suffix_x = layout_.width - padding_x - suffix_width;
-	layout_.pp_right = layout_.pp_suffix_x - pp_gap * scale;
-
-	double bar_h = bar_height * scale;
-	double dash_h = dash_height * scale;
+	layout_.pp_right = layout_.pp_suffix_x - suffix_gap;
 
 	// the whole content band (pp ink, hit numbers with their accent bars and
 	// the progress bar) is centered in the panel; pp and the hit numbers share
@@ -185,30 +192,30 @@ void StatsPanel::build(render::Painter &painter) {
 		painter.ink_extents("0", theme_.hit_count);
 	const render::InkExtents pp_ink =
 		painter.ink_extents("0", layout_.pp_style);
-	double hit_text_height = columns_.empty() ? 0.0
-											  : hit_ink.bottom - hit_ink.top +
-													dash_gap * scale + dash_h;
+	double hit_text_height =
+		columns_.empty() ? 0.0
+						 : hit_ink.bottom - hit_ink.top + dash_gap_px + dash_h;
 	double pp_height = pp_ink.bottom - pp_ink.top;
 	double text_height = std::max(hit_text_height, pp_height);
 	double content_height =
-		text_height + (columns_.empty() ? 0.0 : bar_gap * scale + bar_h);
+		text_height + (columns_.empty() ? 0.0 : bar_gap_px + bar_h);
 
-	layout_.height =
-		padding_y * 2.0 + pp_base_metrics.line_height + bar_gap * scale + bar_h;
+	double body_height = std::max(pp_base_metrics.line_height, hit_text_height);
+	layout_.height = padding_y * 2.0 + body_height + bar_gap_px + bar_h;
 	double content_top = (layout_.height - content_height) / 2.0;
 	double hit_top = content_top + (text_height - hit_text_height) / 2.0;
 	double pp_top = content_top + (text_height - pp_height) / 2.0;
 
 	layout_.baseline = hit_top - hit_ink.top;
 	layout_.pp_baseline = pp_top - pp_ink.top;
-	layout_.pp_suffix_top = layout_.pp_baseline - pp_suffix_raise * scale -
+	layout_.pp_suffix_top = layout_.pp_baseline -
+							pp_suffix_raise * suffix_scale -
 							painter.ascent(theme_.pp_suffix);
-	layout_.dash_y =
-		hit_top + (hit_ink.bottom - hit_ink.top) + dash_gap * scale;
-	layout_.dash_width = dash_width * scale;
+	layout_.dash_y = hit_top + (hit_ink.bottom - hit_ink.top) + dash_gap_px;
+	layout_.dash_width = dash_width * hit_scale;
 	layout_.dash_height = dash_h;
 	layout_.bar_x = padding_x;
-	layout_.bar_y = content_top + text_height + bar_gap * scale;
+	layout_.bar_y = content_top + text_height + bar_gap_px;
 	layout_.bar_width = column_width * static_cast<double>(columns_.size());
 	layout_.bar_height = bar_h;
 	layout_.visible = true;
