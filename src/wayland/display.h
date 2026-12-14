@@ -1,8 +1,10 @@
 #ifndef MANGOSU_WAYLAND_DISPLAY_H
 #define MANGOSU_WAYLAND_DISPLAY_H
 
+#include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 #include <wayland-client.h>
@@ -45,23 +47,41 @@ class Display {
 	int default_screen_width() const;
 	int default_screen_height() const;
 
+	bool game_focused() const;
+
 	std::function<void()> output_changed;
+	std::function<void()> focus_changed;
 	void notify_output_changed();
 
   private:
+	struct ForeignToplevel {
+		Display *owner = nullptr;
+		zwlr_foreign_toplevel_handle_v1 *handle = nullptr;
+		std::string title;
+		std::string app_id;
+		bool activated = false;
+	};
+
 	static void handle_global(void *data, wl_registry *registry, uint32_t name,
 							  const char *interface, uint32_t version);
 	static void handle_global_remove(void *data, wl_registry *registry,
 									 uint32_t name);
 	void add_output(wl_registry *registry, uint32_t name, uint32_t version);
 	void remove_output(uint32_t name);
+	void add_toplevel(zwlr_foreign_toplevel_handle_v1 *handle);
+	void remove_toplevel(ForeignToplevel *toplevel);
+	void clear_toplevels();
+	void notify_focus_changed();
 
 	wl_display *display_ = nullptr;
 	wl_registry *registry_ = nullptr;
 	wl_compositor *compositor_ = nullptr;
 	wl_shm *shm_ = nullptr;
 	zwlr_layer_shell_v1 *layer_shell_ = nullptr;
+	zwlr_foreign_toplevel_manager_v1 *toplevel_manager_ = nullptr;
 	std::vector<Output *> outputs_;
+	std::vector<std::unique_ptr<ForeignToplevel>> toplevels_;
+	bool last_game_focused_ = true;
 };
 
 } // namespace mangosu::wayland

@@ -27,6 +27,7 @@ Application::Application(Config config, CliOverrides overrides,
 	  tosu_(std::make_unique<tosu::Client>(config_.url)) {}
 
 Application::~Application() {
+	display_.focus_changed = nullptr;
 	stats_.reset();
 	now_playing_.reset();
 	tosu_.reset();
@@ -65,14 +66,21 @@ bool Application::initialize() {
 		if (stats_)
 			stats_->mark_dirty();
 	};
+	display_.focus_changed = [this] {
+		if (has_state_)
+			apply_state(state_);
+	};
 	return true;
 }
 
 void Application::apply_state(const GameState &state) {
 	// hide in menus, song select, and results unless always_show is enabled
+	bool visible = config_.always_show || state.in_game;
+	if (config_.hide_when_unfocused && !display_.game_focused())
+		visible = false;
+
 	static const GameState hidden_state;
-	const GameState &display =
-		(config_.always_show || state.in_game) ? state : hidden_state;
+	const GameState &display = visible ? state : hidden_state;
 	now_playing_->set_state(display);
 	stats_->set_state(display);
 }

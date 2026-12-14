@@ -1,5 +1,6 @@
 #include "wayland/display.h"
 #include <algorithm>
+#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -36,6 +37,14 @@ int logical_size(int pixels, int scale) {
 	return pixels / std::max(scale, 1);
 }
 
+std::string lowercase(std::string value) {
+	std::transform(value.begin(), value.end(), value.begin(),
+				   [](unsigned char character) {
+					   return static_cast<char>(std::tolower(character));
+				   });
+	return value;
+}
+
 } // namespace
 
 Display::~Display() { destroy(); }
@@ -64,6 +73,16 @@ bool Display::connect(std::string &error) {
 }
 
 void Display::destroy() {
+	for (auto &toplevel : toplevels_) {
+		if (toplevel->handle)
+			zwlr_foreign_toplevel_handle_v1_destroy(toplevel->handle);
+	}
+	toplevels_.clear();
+	if (toplevel_manager_) {
+		zwlr_foreign_toplevel_manager_v1_destroy(toplevel_manager_);
+		toplevel_manager_ = nullptr;
+	}
+
 	for (Output *output : outputs_) {
 		if (output->handle)
 			wl_output_destroy(output->handle);
@@ -131,6 +150,26 @@ void Display::handle_global(void *data, wl_registry *registry, uint32_t name,
 		display->layer_shell_ = static_cast<zwlr_layer_shell_v1 *>(
 			wl_registry_bind(registry, name, &zwlr_layer_shell_v1_interface,
 							 std::min(version, 4u)));
+	} else if (std::strcmp(interface,
+						   zwlr_foreign_toplevel_manager_v1_interface.name) ==
+			   0) {
+		display->toplevel_manager_ =
+			static_cast<zwlr_foreign_toplevel_manager_v1 *>(wl_registry_bind(
+				registry, name, &zwlr_foreign_toplevel_manager_v1_interface,
+				std::min(version, 3u)));
+		static const zwlr_foreign_toplevel_manager_v1_listener listener = {
+			.toplevel =
+				[](void *data, zwlr_foreign_toplevel_manager_v1 *,
+				   zwlr_foreign_toplevel_handle_v1 *handle) {
+					static_cast<Display *>(data)->add_toplevel(handle);
+				},
+			.finished =
+				[](void *data, zwlr_foreign_toplevel_manager_v1 *) {
+					static_cast<Display *>(data)->clear_toplevels();
+				},
+		};
+		zwlr_foreign_toplevel_manager_v1_add_listener(
+			display->toplevel_manager_, &listener, display);
 	} else if (std::strcmp(interface, wl_output_interface.name) == 0) {
 		display->add_output(registry, name, version);
 	}
@@ -166,6 +205,126 @@ void Display::remove_output(uint32_t name) {
 void Display::notify_output_changed() {
 	if (output_changed)
 		output_changed();
+}
+
+bool Display::game_focused() const {
+	// no toplevel data means we cannot tell, so keep the overlay visible
+	if (!toplevel_manager_ || toplevels_.empty())
+		return true;
+
+	bool found = false;
+	for (const auto &toplevel : toplevels_) {
+		std::string app_id = lowercase(toplevel->app_id);
+		std::string title = lowercase(toplevel->title);
+
+		// osu can appear as a gamescope window, a wine window, or a native
+		// wayland toplevel depending on how it was launched
+		bool osu = app_id.rfind("osu", 0) == 0;
+		if (!osu && (app_id == "gamescope" ||
+					 app_id.find("wine") != std::string::npos)) {
+			osu = title.find("osu") != std::string::npos;
+		}
+		if (!osu && app_id.empty())
+			osu = title.find("osu!") != std::string::npos;
+		if (!osu)
+			continue;
+
+		found = true;
+		if (toplevel->activated)
+			return true;
+	}
+	return !found;
+}
+
+void Display::add_toplevel(zwlr_foreign_toplevel_handle_v1 *handle) {
+	auto toplevel = std::make_unique<ForeignToplevel>();
+	toplevel->owner = this;
+	toplevel->handle = handle;
+
+	static const zwlr_foreign_toplevel_handle_v1_listener listener = {
+		.title =
+			[](void *data, zwlr_foreign_toplevel_handle_v1 *,
+			   const char *title) {
+				auto *toplevel = static_cast<ForeignToplevel *>(data);
+				toplevel->title = title ? title : "";
+			},
+		.app_id =
+			[](void *data, zwlr_foreign_toplevel_handle_v1 *,
+			   const char *app_id) {
+				auto *toplevel = static_cast<ForeignToplevel *>(data);
+				toplevel->app_id = app_id ? app_id : "";
+			},
+		.output_enter = [](void *, zwlr_foreign_toplevel_handle_v1 *,
+						   wl_output *) {},
+		.output_leave = [](void *, zwlr_foreign_toplevel_handle_v1 *,
+						   wl_output *) {},
+		.state =
+			[](void *data, zwlr_foreign_toplevel_handle_v1 *,
+			   wl_array *states) {
+				auto *toplevel = static_cast<ForeignToplevel *>(data);
+				toplevel->activated = false;
+				auto *values = static_cast<uint32_t *>(states->data);
+				for (size_t index = 0; index < states->size / sizeof(uint32_t);
+					 index++) {
+					if (values[index] ==
+						ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED) {
+						toplevel->activated = true;
+						break;
+					}
+				}
+			},
+		.done =
+			[](void *data, zwlr_foreign_toplevel_handle_v1 *) {
+				auto *toplevel = static_cast<ForeignToplevel *>(data);
+				toplevel->owner->notify_focus_changed();
+			},
+		.closed =
+			[](void *data, zwlr_foreign_toplevel_handle_v1 *) {
+				auto *toplevel = static_cast<ForeignToplevel *>(data);
+				toplevel->owner->remove_toplevel(toplevel);
+			},
+		.parent = [](void *, zwlr_foreign_toplevel_handle_v1 *,
+					 zwlr_foreign_toplevel_handle_v1 *) {},
+	};
+	zwlr_foreign_toplevel_handle_v1_add_listener(handle, &listener,
+												 toplevel.get());
+	toplevels_.push_back(std::move(toplevel));
+}
+
+void Display::remove_toplevel(ForeignToplevel *toplevel) {
+	auto position = std::find_if(
+		toplevels_.begin(), toplevels_.end(),
+		[toplevel](const std::unique_ptr<ForeignToplevel> &candidate) {
+			return candidate.get() == toplevel;
+		});
+	if (position == toplevels_.end())
+		return;
+	if ((*position)->handle)
+		zwlr_foreign_toplevel_handle_v1_destroy((*position)->handle);
+	toplevels_.erase(position);
+	notify_focus_changed();
+}
+
+void Display::clear_toplevels() {
+	if (toplevel_manager_) {
+		zwlr_foreign_toplevel_manager_v1_destroy(toplevel_manager_);
+		toplevel_manager_ = nullptr;
+	}
+	for (auto &toplevel : toplevels_) {
+		if (toplevel->handle)
+			zwlr_foreign_toplevel_handle_v1_destroy(toplevel->handle);
+	}
+	toplevels_.clear();
+	notify_focus_changed();
+}
+
+void Display::notify_focus_changed() {
+	bool focused = game_focused();
+	if (focused == last_game_focused_)
+		return;
+	last_game_focused_ = focused;
+	if (focus_changed)
+		focus_changed();
 }
 
 int Display::scale_of(wl_output *output) const {

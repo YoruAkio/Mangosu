@@ -17,7 +17,7 @@
 #include <utility>
 
 #ifndef MANGOSU_VERSION
-#define MANGOSU_VERSION "0.2.1"
+#define MANGOSU_VERSION "0.2.2"
 #endif
 
 namespace mangosu {
@@ -34,6 +34,9 @@ scale = 1.0
 
 # show the overlay outside gameplay (menu, song select, results)
 always_show = false
+
+# hide the overlay while another window is focused
+hide_when_unfocused = true
 
 [now_playing]
 # centre of the title on screen, 0 = left/top edge, 1 = right/bottom edge
@@ -277,6 +280,11 @@ bool read_config_file(const std::string &path, Config &config,
 		loaded.always_show = *value;
 	else if (auto value = table["always-show"].value<bool>())
 		loaded.always_show = *value;
+
+	if (auto value = table["hide_when_unfocused"].value<bool>())
+		loaded.hide_when_unfocused = *value;
+	else if (auto value = table["hide-when-unfocused"].value<bool>())
+		loaded.hide_when_unfocused = *value;
 
 	// older configs only had the stats vertical position at the top level
 	loaded.stats.y = table["position"].value_or(loaded.stats.y);

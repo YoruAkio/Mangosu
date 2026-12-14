@@ -6,6 +6,7 @@ wayland_scanner = find_program('wayland-scanner', native: true)
 # "name_space" so the generated C header also compiles as C++.
 protocols = [
 	'wlr-layer-shell-unstable-v1.xml',
+	'wlr-foreign-toplevel-management-unstable-v1.xml',
 	'xdg-shell.xml',
 ]
 

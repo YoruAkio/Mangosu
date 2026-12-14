@@ -100,6 +100,10 @@ sudo apt install meson ninja-build pkg-config g++ \
   - Hidden while osu! is in the menu, song select, or results screen.
   - Set `always_show = true` to keep the overlay visible outside gameplay.
 
+- **Focus-aware**:
+  - Hides when osu! is not the focused window and returns when you switch back.
+  - Set `hide_when_unfocused = false` to keep it visible in the background.
+
 - **Now playing line**:
   - `artist - title [ difficulty ] ( stars★ )` at a configurable position and
     font size.
@@ -178,6 +182,9 @@ scale = 1.0
 # show the overlay outside gameplay (menu, song select, results)
 always_show = false
 
+# hide the overlay while another window is focused
+hide_when_unfocused = true
+
 [now_playing]
 # centre of the title on screen, 0 = left/top edge, 1 = right/bottom edge
 x = 0.5
@@ -215,6 +222,12 @@ fonts, and padding.
 Set it to `true` to keep them visible in the menu, song select, and results
 screen. The hyphenated `always-show` key is accepted as an alias.
 
+`hide_when_unfocused` hides the overlay while another window is focused and
+shows it again when osu! regains focus. It is `true` by default. Set it to
+`false` to keep the overlay visible when osu! is in the background. This uses
+the compositor's `wlr-foreign-toplevel-management` protocol, which is supported
+by compositors such as sway, Hyprland, river, and mango.
+
 An older `mangosu.toml` next to the executable is migrated to the config
 directory automatically, so rebuilding or wiping `build/` does not lose the
 configuration.
@@ -249,15 +262,15 @@ The version lives in `meson.build` and is exposed through:
 mangosu --version
 ```
 
-Current version: **0.2.1**.
+Current version: **0.2.2**.
 
 Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml).
 Pushing a matching tag creates a GitHub release with the Linux x86_64 tarball
 and `SHA256SUMS`:
 
 ```bash
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.2.2
+git push origin v0.2.2
 ```
 
 The workflow verifies that the tag matches the Meson project version before
@@ -277,7 +290,7 @@ src/
 └── wayland/                  Registry, outputs, shm buffers and layer shell
 assets/fonts/                 Allo and Poppins fonts
 docs/                         Configuration documentation
-protocols/                    Vendored wlr-layer-shell and xdg-shell XML
+protocols/                    Vendored layer-shell, toplevel, and xdg-shell XML
 vendor/nlohmann/json.hpp      JSON parser used by the tosu client
 vendor/toml++/toml.hpp        TOML parser used by the config loader
 ```

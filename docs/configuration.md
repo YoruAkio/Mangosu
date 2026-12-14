@@ -49,6 +49,9 @@ scale = 1.0
 # show the overlay outside gameplay (menu, song select, results)
 always_show = false
 
+# hide the overlay while another window is focused
+hide_when_unfocused = true
+
 [now_playing]
 x = 0.5
 y = 0.06
@@ -82,6 +85,7 @@ slider_break = false
 | `margin` | integer | `24` | Minimum distance in pixels between a panel and the screen edge. |
 | `scale` | number | `1.0` | Multiplier applied to every font and panel size. |
 | `always_show` | boolean | `false` | Keep the overlay visible outside gameplay. |
+| `hide_when_unfocused` | boolean | `true` | Hide the overlay while another window is focused. |
 
 The stats counters and pp always use the bundled Poppins font.
 
@@ -95,6 +99,13 @@ Set `always_show = true` to show the overlay whenever tosu has beatmap data,
 regardless of the current game state. `always-show` is accepted as an alias for
 the same option. The overlay still needs beatmap data, so it stays hidden while
 tosu is disconnected or no beatmap is loaded.
+
+`hide_when_unfocused = true` hides the overlay when osu! loses focus, for
+example while you browse YouTube or Spotify, and shows it again when you switch
+back to osu!. Set it to `false` to keep the overlay visible in the background.
+`hide-when-unfocused` is accepted as an alias. This option uses the compositor's
+`wlr-foreign-toplevel-management` protocol; if the compositor does not provide
+it, the overlay stays visible because focus cannot be determined.
 
 ## `[now_playing]`
 

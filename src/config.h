@@ -42,6 +42,7 @@ struct Config {
 	int margin = 24;
 	double ui_scale = 1.0;
 	bool always_show = false;
+	bool hide_when_unfocused = true;
 	NowPlayingConfig now_playing;
 	StatsConfig stats;
 	HitVisibility hits;
