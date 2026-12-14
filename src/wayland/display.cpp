@@ -1,0 +1,220 @@
+#include "wayland/display.h"
+#include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+
+namespace mangosu::wayland {
+namespace {
+
+constexpr int kFallbackWidth = 1920;
+constexpr int kFallbackHeight = 1080;
+
+const wl_output_listener output_listener = {
+	.geometry = [](void *, wl_output *, int32_t, int32_t, int32_t, int32_t,
+				   int32_t, const char *, const char *, int32_t) {},
+	.mode =
+		[](void *data, wl_output *, uint32_t, int32_t width, int32_t height,
+		   int32_t) {
+			auto *output = static_cast<Output *>(data);
+			output->width = width;
+			output->height = height;
+			output->owner->notify_output_changed();
+		},
+	.done = [](void *, wl_output *) {},
+	.scale =
+		[](void *data, wl_output *, int32_t factor) {
+			auto *output = static_cast<Output *>(data);
+			output->scale = std::max(factor, 1);
+			output->owner->notify_output_changed();
+		},
+};
+
+int logical_size(int pixels, int scale) {
+	if (pixels <= 0)
+		return 0;
+	return pixels / std::max(scale, 1);
+}
+
+} // namespace
+
+Display::~Display() { destroy(); }
+
+bool Display::connect(std::string &error) {
+	display_ = wl_display_connect(nullptr);
+	if (!display_) {
+		error = "unable to connect to the wayland compositor";
+		return false;
+	}
+
+	registry_ = wl_display_get_registry(display_);
+	static const wl_registry_listener registry_listener = {
+		.global = handle_global,
+		.global_remove = handle_global_remove,
+	};
+	wl_registry_add_listener(registry_, &registry_listener, this);
+	wl_display_roundtrip(display_);
+	wl_display_roundtrip(display_);
+
+	if (!compositor_ || !shm_ || !layer_shell_) {
+		error = "compositor is missing wlr-layer-shell support";
+		return false;
+	}
+	return true;
+}
+
+void Display::destroy() {
+	for (Output *output : outputs_) {
+		if (output->handle)
+			wl_output_destroy(output->handle);
+		delete output;
+	}
+	outputs_.clear();
+
+	if (layer_shell_) {
+		zwlr_layer_shell_v1_destroy(layer_shell_);
+		layer_shell_ = nullptr;
+	}
+	if (shm_) {
+		wl_shm_destroy(shm_);
+		shm_ = nullptr;
+	}
+	if (compositor_) {
+		wl_compositor_destroy(compositor_);
+		compositor_ = nullptr;
+	}
+	if (registry_) {
+		wl_registry_destroy(registry_);
+		registry_ = nullptr;
+	}
+	if (display_) {
+		wl_display_disconnect(display_);
+		display_ = nullptr;
+	}
+}
+
+int Display::fd() const { return display_ ? wl_display_get_fd(display_) : -1; }
+
+bool Display::flush() {
+	if (!display_)
+		return false;
+	if (wl_display_flush(display_) == -1 && errno != EAGAIN) {
+		std::fprintf(stderr, "mangosu: wayland flush failed: %s\n",
+					 std::strerror(errno));
+		return false;
+	}
+	return true;
+}
+
+bool Display::dispatch() {
+	if (!display_)
+		return false;
+	if (wl_display_dispatch(display_) == -1) {
+		std::fprintf(stderr, "mangosu: wayland dispatch failed: %s\n",
+					 std::strerror(errno));
+		return false;
+	}
+	return true;
+}
+
+void Display::handle_global(void *data, wl_registry *registry, uint32_t name,
+							const char *interface, uint32_t version) {
+	auto *display = static_cast<Display *>(data);
+	if (std::strcmp(interface, wl_compositor_interface.name) == 0) {
+		display->compositor_ = static_cast<wl_compositor *>(wl_registry_bind(
+			registry, name, &wl_compositor_interface, std::min(version, 4u)));
+	} else if (std::strcmp(interface, wl_shm_interface.name) == 0) {
+		display->shm_ = static_cast<wl_shm *>(
+			wl_registry_bind(registry, name, &wl_shm_interface, 1));
+	} else if (std::strcmp(interface, zwlr_layer_shell_v1_interface.name) ==
+			   0) {
+		display->layer_shell_ = static_cast<zwlr_layer_shell_v1 *>(
+			wl_registry_bind(registry, name, &zwlr_layer_shell_v1_interface,
+							 std::min(version, 4u)));
+	} else if (std::strcmp(interface, wl_output_interface.name) == 0) {
+		display->add_output(registry, name, version);
+	}
+}
+
+void Display::handle_global_remove(void *data, wl_registry *, uint32_t name) {
+	static_cast<Display *>(data)->remove_output(name);
+}
+
+void Display::add_output(wl_registry *registry, uint32_t name,
+						 uint32_t version) {
+	auto *output = new Output;
+	output->owner = this;
+	output->name = name;
+	output->handle = static_cast<wl_output *>(wl_registry_bind(
+		registry, name, &wl_output_interface, std::min(version, 3u)));
+	wl_output_add_listener(output->handle, &output_listener, output);
+	outputs_.push_back(output);
+}
+
+void Display::remove_output(uint32_t name) {
+	auto it = std::find_if(
+		outputs_.begin(), outputs_.end(),
+		[name](const Output *output) { return output->name == name; });
+	if (it == outputs_.end())
+		return;
+	wl_output_destroy((*it)->handle);
+	delete *it;
+	outputs_.erase(it);
+	notify_output_changed();
+}
+
+void Display::notify_output_changed() {
+	if (output_changed)
+		output_changed();
+}
+
+int Display::scale_of(wl_output *output) const {
+	for (const Output *candidate : outputs_) {
+		if (candidate->handle == output)
+			return std::max(candidate->scale, 1);
+	}
+	return default_scale();
+}
+
+int Display::screen_width_of(wl_output *output) const {
+	for (const Output *candidate : outputs_) {
+		if (candidate->handle == output) {
+			int width = logical_size(candidate->width, candidate->scale);
+			return width > 0 ? width : kFallbackWidth;
+		}
+	}
+	return default_screen_width();
+}
+
+int Display::screen_height_of(wl_output *output) const {
+	for (const Output *candidate : outputs_) {
+		if (candidate->handle == output) {
+			int height = logical_size(candidate->height, candidate->scale);
+			return height > 0 ? height : kFallbackHeight;
+		}
+	}
+	return default_screen_height();
+}
+
+int Display::default_scale() const {
+	if (outputs_.empty())
+		return 1;
+	return std::max(outputs_.front()->scale, 1);
+}
+
+int Display::default_screen_width() const {
+	if (outputs_.empty())
+		return kFallbackWidth;
+	int width = logical_size(outputs_.front()->width, outputs_.front()->scale);
+	return width > 0 ? width : kFallbackWidth;
+}
+
+int Display::default_screen_height() const {
+	if (outputs_.empty())
+		return kFallbackHeight;
+	int height =
+		logical_size(outputs_.front()->height, outputs_.front()->scale);
+	return height > 0 ? height : kFallbackHeight;
+}
+
+} // namespace mangosu::wayland
