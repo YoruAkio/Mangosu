@@ -30,8 +30,8 @@ scale = 1.0
 
 [now_playing]
 # centre of the title on screen, 0 = left/top edge, 1 = right/bottom edge
-x = 0.5
-y = 0.0
+x = 0.0
+y = 0.10
 font_size = 22
 
 [stats]

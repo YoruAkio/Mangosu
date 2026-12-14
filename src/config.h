@@ -17,8 +17,8 @@ struct HitVisibility {
 };
 
 struct NowPlayingConfig {
-	double x = 0.5;
-	double y = 0.0;
+	double x = 0.0;
+	double y = 0.10;
 	double font_size = 22.0;
 	bool operator==(const NowPlayingConfig &) const = default;
 };

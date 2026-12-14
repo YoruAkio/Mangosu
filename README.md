@@ -95,8 +95,8 @@ scale = 1.0
 
 [now_playing]
 # centre of the title on screen, 0 = left/top edge, 1 = right/bottom edge
-x = 0.5
-y = 0.0
+x = 0.0
+y = 0.10
 font_size = 22
 
 [stats]
@@ -119,11 +119,12 @@ slider_break = false
 ```
 
 `x` and `y` place the centre of each panel at that fraction of the output.
-The defaults put the title at the top centre and the stats panel at the right
-edge, vertically at 75%. The `margin` value is the minimum gap kept between a
-panel and the screen edge. `scale` multiplies all configured sizes, so it can
-be used for a quick global resize on top of the per-font values. The stats
-panel sizes itself from its content, fonts and padding.
+The defaults put the title at the top left, just below osu's retries counter,
+and the stats panel at the right edge, vertically at 75%. The `margin` value is
+the minimum gap kept between a panel and the screen edge. `scale` multiplies
+all configured sizes, so it can be used for a quick global resize on top of the
+per-font values. The stats panel sizes itself from its content, fonts and
+padding.
 
 The file is checked every 250 ms while mangosu runs; saving a valid change
 applies it without a restart. Hidden hit counters are removed from the panel
@@ -134,8 +135,9 @@ stats panel's `y` when `[stats] y` is absent.
 
 ## Layout
 
-- The now playing line is centered at its configured `[now_playing]` position,
-  ellipsized when it gets too long. Plain text with no panel.
+- The now playing line sits at its configured `[now_playing]` position, by
+  default at the top left below osu's retries counter, and is ellipsized when it
+  gets too long. Plain text with no panel.
 - The stats panel is centered at its configured `[stats]` position. Visible
   white hit counters sit in fixed columns with colored accent bars underneath,
   the pp number and its smaller suffix are pinned to the right edge, and the
