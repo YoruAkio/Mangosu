@@ -17,7 +17,7 @@ Theme Theme::from_config(const Config &config) {
 
 	theme.radius = 16.0 * scale;
 	theme.padding_x = 12.0 * scale;
-	theme.padding_y = 12.0 * scale;
+	theme.padding_y = 10.0 * scale;
 
 	Color bright{0.96, 0.965, 0.98, 1.0};
 	theme.now_playing = TextStyle{
@@ -27,21 +27,21 @@ Theme Theme::from_config(const Config &config) {
 		.color = bright,
 	};
 	theme.hit_count = TextStyle{
-		.family = config.font,
+		.family = "Poppins",
 		.size = 20.0 * scale,
 		.weight = FontWeight::Bold,
 		.color = bright,
 		.tabular = true,
 	};
 	theme.pp = TextStyle{
-		.family = config.font,
+		.family = "Poppins",
 		.size = 40.0 * scale,
 		.weight = FontWeight::Bold,
 		.color = bright,
 		.tabular = true,
 	};
 	theme.pp_suffix = TextStyle{
-		.family = config.font,
+		.family = "Poppins",
 		.size = 30.0 * scale,
 		.weight = FontWeight::Bold,
 		.color = bright,

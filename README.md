@@ -10,14 +10,15 @@ with a normal screen capture.
 
 - Now playing line: `artist - title [ difficulty ] ( stars★ )`, plain text,
   no background panel.
-- Stats panel: small colored great / ok / meh / miss counters on the left, a
-  large pp number with a smaller `pp` suffix on the right, and a map progress
-  bar along the bottom.
+- Stats panel: white great / ok / meh / miss counters on the left, each with a
+  short colored accent bar underneath, a large pp number with a smaller `pp`
+  suffix on the right, and a progress bar under the hit counters only.
 - Counters and pp are odometer style: digits roll up when a value grows, down
   when it shrinks, and retarget smoothly during fast updates. The panel keeps a
   fixed size; the pp number is right-aligned so new digits grow to the left.
-- Uses the bundled [Allo](https://allo.joshpuckett.me) font, loaded at startup
-  through fontconfig, with a system font fallback.
+- Uses the bundled [Allo](https://allo.joshpuckett.me) font for the now playing
+  line and [Poppins](https://fonts.google.com/specimen/Poppins) for the stats,
+  loaded at startup through fontconfig, with a system font fallback.
 - Reads the tosu v2 WebSocket API (`/websocket/v2`), reconnects automatically.
 - Panels hide when no beatmap is loaded.
 - Honors the output scale, bundled wayland protocol is used for layer-shell.
@@ -50,7 +51,7 @@ Run it:
 | Option | Description | Default |
 | --- | --- | --- |
 | `-u, --url URL` | tosu address, `host:port` or a full `ws://` URL | `ws://127.0.0.1:24050/websocket/v2` |
-| `-F, --font FAMILY` | pango font family | `Allo` |
+| `-F, --font FAMILY` | now playing font family | `Allo` |
 | `-b, --background COLOR` | panel color as `#RRGGBB` or `#RRGGBBAA` | `#0B0C12E6` |
 | `-m, --margin PX` | distance from the screen edges | `24` |
 | `-p, --position FRAC` | vertical center of the stats panel, 0 to 1 | `0.75` |
@@ -73,10 +74,11 @@ Examples:
   ellipsized when it gets too long. Plain text with no panel.
 - The stats panel is anchored to the top right corner. Its center is placed at
   `--position` of the output height and clamped so it stays on screen. The four
-  hit counters sit in fixed columns on the left, the pp number and its smaller
-  suffix are pinned to the right edge, and the bottom bar spans the panel.
-  Nothing reflows as values change.
-- The bottom bar shows the current position in the song, using
+  white hit counters sit in fixed columns with colored accent bars underneath,
+  the pp number and its smaller suffix are pinned to the right edge, and the
+  progress bar spans only the hit counters. Counters, pp and progress bar share
+  one vertically centred content band; nothing reflows as values change.
+- The progress bar shows the current position in the song, using
   `beatmap.time.live` and the map length from tosu.
 - While no play is running, the pp value falls back to the FC pp reported by
   tosu.

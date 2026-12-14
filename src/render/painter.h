@@ -10,6 +10,12 @@
 
 namespace mangosu::render {
 
+// visible ink bounds of a rendered line, relative to its baseline
+struct InkExtents {
+	double top = 0.0;
+	double bottom = 0.0;
+};
+
 class Painter {
   public:
 	Painter(cairo_t *cairo, double scale);
@@ -34,6 +40,7 @@ class Painter {
 	double text_height(std::string_view text, const TextStyle &style);
 	double line_height(const TextStyle &style);
 	double ascent(const TextStyle &style);
+	InkExtents ink_extents(std::string_view text, const TextStyle &style);
 
 	// shrinks the text and appends an ellipsis until it fits max_width
 	std::string fit_text(std::string_view text, const TextStyle &style,

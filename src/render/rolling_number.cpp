@@ -2,7 +2,6 @@
 #include "render/painter.h"
 #include <algorithm>
 #include <cmath>
-#include <string>
 #include <string_view>
 
 namespace mangosu::render {
@@ -155,16 +154,6 @@ void RollingNumber::draw(Painter &painter, const TextStyle &style,
 						 double baseline) const {
 	double top = baseline - metrics.ascent;
 	int count = static_cast<int>(digits_.size());
-	if (!animating_) {
-		std::string text;
-		text.reserve(count);
-		for (int place = count - 1; place >= 0; place--)
-			text.push_back(
-				static_cast<char>('0' + wrap_digit(digits_[place].position)));
-		painter.draw_text(text, style, right - count * metrics.cell_width, top);
-		return;
-	}
-
 	for (int place = 0; place < count; place++) {
 		double left = right - (place + 1) * metrics.cell_width;
 		double position = digits_[place].position;

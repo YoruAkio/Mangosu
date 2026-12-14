@@ -15,8 +15,11 @@ constexpr double hit_column_width = 56.0;
 constexpr double group_gap = 16.0;
 constexpr double pp_gap = 2.0;
 constexpr double pp_suffix_raise = 7.0;
+constexpr double dash_width = 14.0;
+constexpr double dash_height = 4.0;
+constexpr double dash_gap = 7.0;
 constexpr double bar_height = 4.0;
-constexpr double bar_gap = 10.0;
+constexpr double bar_gap = 8.0;
 
 double now_seconds() {
 	using namespace std::chrono;
@@ -130,14 +133,38 @@ void StatsPanel::build(render::Painter &painter) {
 	layout_.pp_right = layout_.pp_suffix_x - pp_gap * scale;
 
 	double bar_h = bar_height * scale;
-	layout_.baseline = padding_y + pp_base_metrics.ascent;
-	layout_.pp_suffix_top = layout_.baseline - pp_suffix_raise * scale -
-							painter.ascent(theme_.pp_suffix);
+	double dash_h = dash_height * scale;
+
+	// the whole content band (pp ink, hit numbers with their accent bars and
+	// the progress bar) is centered in the panel; pp and the hit numbers share
+	// one optical centre instead of one baseline
+	const render::InkExtents hit_ink =
+		painter.ink_extents("0", theme_.hit_count);
+	const render::InkExtents pp_ink =
+		painter.ink_extents("0", layout_.pp_style);
+	double hit_text_height =
+		hit_ink.bottom - hit_ink.top + dash_gap * scale + dash_h;
+	double pp_height = pp_ink.bottom - pp_ink.top;
+	double text_height = std::max(hit_text_height, pp_height);
+	double content_height = text_height + bar_gap * scale + bar_h;
+
 	layout_.height =
 		padding_y * 2.0 + pp_base_metrics.line_height + bar_gap * scale + bar_h;
+	double content_top = (layout_.height - content_height) / 2.0;
+	double hit_top = content_top + (text_height - hit_text_height) / 2.0;
+	double pp_top = content_top + (text_height - pp_height) / 2.0;
+
+	layout_.baseline = hit_top - hit_ink.top;
+	layout_.pp_baseline = pp_top - pp_ink.top;
+	layout_.pp_suffix_top = layout_.pp_baseline - pp_suffix_raise * scale -
+							painter.ascent(theme_.pp_suffix);
+	layout_.dash_y =
+		hit_top + (hit_ink.bottom - hit_ink.top) + dash_gap * scale;
+	layout_.dash_width = dash_width * scale;
+	layout_.dash_height = dash_h;
 	layout_.bar_x = padding_x;
-	layout_.bar_y = layout_.height - padding_y - bar_h;
-	layout_.bar_width = layout_.width - padding_x * 2.0;
+	layout_.bar_y = content_top + text_height + bar_gap * scale;
+	layout_.bar_width = column_width * static_cast<double>(hits_.size());
 	layout_.bar_height = bar_h;
 	layout_.visible = true;
 }
@@ -167,15 +194,17 @@ void StatsPanel::paint(render::Painter &painter, uint32_t width,
 		Column &column = columns_[i];
 		if (!column.roll)
 			continue;
-		TextStyle style = column.style;
-		style.color = colors[i];
 		double right = column.center + column.content_width / 2.0;
-		column.roll->draw(painter, style, column.metrics, right,
+		column.roll->draw(painter, column.style, column.metrics, right,
 						  layout_.baseline);
+		painter.fill_rounded_rect(column.center - layout_.dash_width / 2.0,
+								  layout_.dash_y, layout_.dash_width,
+								  layout_.dash_height,
+								  layout_.dash_height / 2.0, colors[i]);
 	}
 
 	pp_.draw(painter, layout_.pp_style, layout_.pp_metrics, layout_.pp_right,
-			 layout_.baseline);
+			 layout_.pp_baseline);
 	painter.draw_text("pp", theme_.pp_suffix, layout_.pp_suffix_x,
 					  layout_.pp_suffix_top);
 

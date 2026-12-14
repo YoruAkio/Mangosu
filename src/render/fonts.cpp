@@ -58,7 +58,7 @@ bool load_bundled_fonts() {
 			return true;
 	}
 
-	std::fprintf(stderr, "mangosu: bundled Allo fonts not found, falling back "
+	std::fprintf(stderr, "mangosu: bundled fonts not found, falling back "
 						 "to system fonts\n");
 	return false;
 }

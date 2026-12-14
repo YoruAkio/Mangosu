@@ -160,6 +160,18 @@ double Painter::ascent(const TextStyle &style) {
 		   static_cast<double>(PANGO_SCALE);
 }
 
+InkExtents Painter::ink_extents(std::string_view text, const TextStyle &style) {
+	apply_style(text, style);
+	PangoRectangle ink;
+	pango_layout_get_pixel_extents(layout_, &ink, nullptr);
+	double baseline =
+		pango_layout_get_baseline(layout_) / static_cast<double>(PANGO_SCALE);
+	return {
+		.top = static_cast<double>(ink.y) - baseline,
+		.bottom = static_cast<double>(ink.y + ink.height) - baseline,
+	};
+}
+
 std::string Painter::fit_text(std::string_view text, const TextStyle &style,
 							  double max_width) {
 	std::string result(text);
