@@ -38,7 +38,7 @@ struct StatsConfig {
 struct AlwaysShowConfig {
 	bool menu = false;
 	bool song_select = false;
-	bool result = false;
+	bool result = true;
 	bool playing = true;
 	bool all = false;
 	bool operator==(const AlwaysShowConfig &) const = default;

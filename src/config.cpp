@@ -35,7 +35,7 @@ scale = 1.0
 
 # screens where the overlay is visible: false = gameplay only, true = all
 # or a comma-separated list such as "menu, song_select, playing"
-always_show = false
+always_show = "playing, result"
 
 # hide the overlay while another window is focused
 hide_when_unfocused = true
@@ -186,8 +186,11 @@ bool apply_screen(std::string_view token, AlwaysShowConfig &config,
 	} else if (name == "playing" || name == "play" || name == "gameplay") {
 		config.playing = true;
 	} else if (name == "all" || name == "everything") {
-		config.all = true;
+		config.menu = true;
+		config.song_select = true;
+		config.result = true;
 		config.playing = true;
+		config.all = true;
 	} else {
 		error = "unknown screen \"" + trim(token) +
 				"\" (use menu, song_select, result, playing, or all)";
@@ -199,6 +202,7 @@ bool apply_screen(std::string_view token, AlwaysShowConfig &config,
 bool parse_screen_list(std::string_view value, AlwaysShowConfig &config,
 					   std::string &error) {
 	AlwaysShowConfig parsed;
+	parsed.result = false;
 	parsed.playing = false;
 
 	size_t begin = 0;
@@ -224,11 +228,17 @@ bool parse_screen_list(std::string_view value, AlwaysShowConfig &config,
 
 bool parse_always_show(const toml::node &node, AlwaysShowConfig &config,
 					   std::string &error) {
-	config = {};
 	if (auto boolean = node.as_boolean()) {
 		if (boolean->get()) {
+			config = {};
+			config.menu = true;
+			config.song_select = true;
 			config.all = true;
 			config.playing = true;
+		} else {
+			// false stays gameplay-only even though the default adds result
+			config = {};
+			config.result = false;
 		}
 		return true;
 	}
@@ -236,6 +246,7 @@ bool parse_always_show(const toml::node &node, AlwaysShowConfig &config,
 		return parse_screen_list(text->get(), config, error);
 	if (auto array = node.as_array()) {
 		AlwaysShowConfig parsed;
+		parsed.result = false;
 		parsed.playing = false;
 		for (const auto &element : *array) {
 			auto text = element.value<std::string>();

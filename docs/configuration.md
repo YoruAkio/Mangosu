@@ -48,7 +48,7 @@ scale = 1.0
 
 # screens where the overlay is visible: false = gameplay only, true = all
 # or a comma-separated list such as "menu, song_select, playing"
-always_show = false
+always_show = "playing, result"
 
 # hide the overlay while another window is focused
 hide_when_unfocused = true
@@ -85,7 +85,7 @@ slider_break = false
 | `background` | string | `#0B0C12E6` | Stats panel color as `#RRGGBB` or `#RRGGBBAA`. |
 | `margin` | integer | `24` | Minimum distance in pixels between a panel and the screen edge. |
 | `scale` | number | `1.0` | Multiplier applied to every font and panel size. |
-| `always_show` | boolean, string, or array | `false` | Screens where the overlay is visible. `false` = gameplay only, `true` = all. |
+| `always_show` | boolean, string, or array | `"playing, result"` | Screens where the overlay is visible. `false` = gameplay only, `true` = all. |
 | `hide_when_unfocused` | boolean | `true` | Hide the overlay while another window is focused. |
 
 All overlay text uses the `font` family. Mangosu bundles Allo, so the default
@@ -93,14 +93,14 @@ works without installing anything system-wide.
 
 ## Visibility
 
-Mangosu reads the game state from tosu and shows the panels only while osu! is
-playing a beatmap by default. The menu, song select, editor, and results screen
-are hidden. This prevents the overlay from covering menus or lingering after a
-map ends.
+Mangosu reads the game state from tosu and shows the panels during gameplay and
+on the result screen by default. The menu, song select, and editor are hidden.
+This keeps the overlay off the menu and song select.
 
-`always_show` selects which screens show the overlay:
+`always_show` selects which screens show the overlay. It defaults to
+`"playing, result"`.
 
-- `false` keeps the default gameplay-only behavior.
+- `false` shows gameplay only.
 - `true` shows the overlay on every screen with beatmap data.
 - A comma-separated string lists exactly the screens to show.
 

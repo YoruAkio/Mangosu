@@ -96,8 +96,9 @@ sudo apt install meson ninja-build pkg-config g++ \
     automatically.
   - Current beatmap, difficulty, star rating, pp, hits, and song progress.
 
-- **Gameplay-only by default**:
-  - Hidden while osu! is in the menu, song select, or results screen.
+- **Gameplay and results by default**:
+  - Visible during gameplay and on the result screen; hidden in the menu and
+    song select.
   - Set `always_show` to a list such as `"menu, song_select, playing"` to
     choose which screens show the overlay.
 
@@ -185,7 +186,7 @@ scale = 1.0
 
 # screens where the overlay is visible: false = gameplay only, true = all
 # or a comma-separated list such as "menu, song_select, playing"
-always_show = false
+always_show = "playing, result"
 
 # hide the overlay while another window is focused
 hide_when_unfocused = true
@@ -222,9 +223,10 @@ multiplies all configured sizes, so it can be used for a quick global resize on
 top of the per-font values. The stats panel sizes itself from its content,
 fonts, and padding.
 
-`always_show` chooses which screens show the overlay. `false` keeps the original
-gameplay-only behavior and `true` shows it on every screen with beatmap data. A
-string lists exactly the screens to show:
+`always_show` chooses which screens show the overlay. It defaults to
+`"playing, result"`. `false` keeps the original gameplay-only behavior and
+`true` shows it on every screen with beatmap data. A string lists exactly the
+screens to show:
 
 ```toml
 # menu, song select, and gameplay
