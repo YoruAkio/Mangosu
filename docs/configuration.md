@@ -46,6 +46,9 @@ background = "#0B0C12E6"
 margin = 24
 scale = 1.0
 
+# show the overlay outside gameplay (menu, song select, results)
+always_show = false
+
 [now_playing]
 x = 0.5
 y = 0.06
@@ -78,8 +81,20 @@ slider_break = false
 | `background` | string | `#0B0C12E6` | Stats panel color as `#RRGGBB` or `#RRGGBBAA`. |
 | `margin` | integer | `24` | Minimum distance in pixels between a panel and the screen edge. |
 | `scale` | number | `1.0` | Multiplier applied to every font and panel size. |
+| `always_show` | boolean | `false` | Keep the overlay visible outside gameplay. |
 
 The stats counters and pp always use the bundled Poppins font.
+
+## Visibility
+
+Mangosu reads the game state from tosu and shows the panels only while osu! is
+playing a beatmap. The menu, song select, editor, and results screen are hidden.
+This prevents the overlay from covering menus or lingering after a map ends.
+
+Set `always_show = true` to show the overlay whenever tosu has beatmap data,
+regardless of the current game state. `always-show` is accepted as an alias for
+the same option. The overlay still needs beatmap data, so it stays hidden while
+tosu is disconnected or no beatmap is loaded.
 
 ## `[now_playing]`
 

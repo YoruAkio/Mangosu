@@ -32,6 +32,9 @@ background = "#0B0C12E6"
 margin = 24
 scale = 1.0
 
+# show the overlay outside gameplay (menu, song select, results)
+always_show = false
+
 [now_playing]
 # centre of the title on screen, 0 = left/top edge, 1 = right/bottom edge
 x = 0.5
@@ -270,6 +273,10 @@ bool read_config_file(const std::string &path, Config &config,
 	loaded.margin =
 		static_cast<int>(table["margin"].value_or<int64_t>(loaded.margin));
 	loaded.ui_scale = table["scale"].value_or(loaded.ui_scale);
+	if (auto value = table["always_show"].value<bool>())
+		loaded.always_show = *value;
+	else if (auto value = table["always-show"].value<bool>())
+		loaded.always_show = *value;
 
 	// older configs only had the stats vertical position at the top level
 	loaded.stats.y = table["position"].value_or(loaded.stats.y);

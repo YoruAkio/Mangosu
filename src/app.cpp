@@ -69,8 +69,12 @@ bool Application::initialize() {
 }
 
 void Application::apply_state(const GameState &state) {
-	now_playing_->set_state(state);
-	stats_->set_state(state);
+	// hide in menus, song select, and results unless always_show is enabled
+	static const GameState hidden_state;
+	const GameState &display =
+		(config_.always_show || state.in_game) ? state : hidden_state;
+	now_playing_->set_state(display);
+	stats_->set_state(display);
 }
 
 void Application::render_panels() {

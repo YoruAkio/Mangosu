@@ -16,6 +16,7 @@ struct Hits {
 
 struct GameState {
 	bool has_beatmap = false;
+	bool in_game = false;
 	std::string artist;
 	std::string title;
 	std::string mapper;

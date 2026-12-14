@@ -96,6 +96,10 @@ sudo apt install meson ninja-build pkg-config g++ \
     automatically.
   - Current beatmap, difficulty, star rating, pp, hits, and song progress.
 
+- **Gameplay-only by default**:
+  - Hidden while osu! is in the menu, song select, or results screen.
+  - Set `always_show = true` to keep the overlay visible outside gameplay.
+
 - **Now playing line**:
   - `artist - title [ difficulty ] ( stars★ )` at a configurable position and
     font size.
@@ -171,6 +175,9 @@ background = "#0B0C12E6"
 margin = 24
 scale = 1.0
 
+# show the overlay outside gameplay (menu, song select, results)
+always_show = false
+
 [now_playing]
 # centre of the title on screen, 0 = left/top edge, 1 = right/bottom edge
 x = 0.5
@@ -202,6 +209,11 @@ slider_break = false
 multiplies all configured sizes, so it can be used for a quick global resize on
 top of the per-font values. The stats panel sizes itself from its content,
 fonts, and padding.
+
+`always_show` controls whether the overlay appears outside gameplay. It is
+`false` by default, so the panels only show while a beatmap is being played.
+Set it to `true` to keep them visible in the menu, song select, and results
+screen. The hyphenated `always-show` key is accepted as an alias.
 
 An older `mangosu.toml` next to the executable is migrated to the config
 directory automatically, so rebuilding or wiping `build/` does not lose the

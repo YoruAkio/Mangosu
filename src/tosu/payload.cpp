@@ -1,5 +1,6 @@
 #include "tosu/payload.h"
 #include <algorithm>
+#include <cctype>
 #include <nlohmann/json.hpp>
 
 namespace mangosu::tosu {
@@ -55,6 +56,7 @@ std::optional<GameState> parse_payload(std::string_view text) {
 
 	const auto &beatmap = object_field(document, "beatmap");
 	const auto &play = object_field(document, "play");
+	const auto &state_info = object_field(document, "state");
 
 	GameState state;
 	state.artist = preferred_string(beatmap, "artistUnicode", "artist");
@@ -62,6 +64,16 @@ std::optional<GameState> parse_payload(std::string_view text) {
 	state.mapper = string_field(beatmap, "mapper");
 	state.version = string_field(beatmap, "version");
 	state.has_beatmap = !state.title.empty();
+
+	// tosu reports gameplay as state 2; match the name too because older
+	// versions capitalise it differently
+	std::string state_name = string_field(state_info, "name");
+	std::transform(state_name.begin(), state_name.end(), state_name.begin(),
+				   [](unsigned char character) {
+					   return static_cast<char>(std::tolower(character));
+				   });
+	state.in_game = state_name == "play" ||
+					static_cast<int>(number_field(state_info, "number")) == 2;
 
 	const auto &time = object_field(beatmap, "time");
 	state.length_ms = static_cast<int>(number_field(time, "mp3Length"));

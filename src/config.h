@@ -41,6 +41,7 @@ struct Config {
 	std::string background = "#0B0C12E6";
 	int margin = 24;
 	double ui_scale = 1.0;
+	bool always_show = false;
 	NowPlayingConfig now_playing;
 	StatsConfig stats;
 	HitVisibility hits;
