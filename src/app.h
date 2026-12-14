@@ -8,12 +8,13 @@
 #include "tosu/client.h"
 #include "wayland/display.h"
 #include <memory>
+#include <string>
 
 namespace mangosu {
 
 class Application {
   public:
-	explicit Application(Config config);
+	Application(Config config, CliOverrides overrides, std::string config_path);
 	~Application();
 
 	int run();
@@ -23,13 +24,18 @@ class Application {
 	void event_loop();
 	void apply_state(const GameState &state);
 	void render_panels();
+	void check_config_reload();
+	bool rebuild_panels();
 
 	Config config_;
+	CliOverrides overrides_;
+	std::string config_path_;
+	ConfigStamp config_stamp_;
 	Theme theme_;
 	wayland::Display display_;
 	std::unique_ptr<NowPlayingPanel> now_playing_;
 	std::unique_ptr<StatsPanel> stats_;
-	tosu::Client tosu_;
+	std::unique_ptr<tosu::Client> tosu_;
 	GameState state_;
 	bool has_state_ = false;
 };

@@ -10,6 +10,7 @@ struct Hits {
 	int ok = 0;
 	int meh = 0;
 	int miss = 0;
+	int slider_break = 0;
 	bool operator==(const Hits &) const = default;
 };
 

@@ -12,6 +12,7 @@ Theme Theme::from_config(const Config &config) {
 	theme.ok = Color{0.482, 0.89, 0.545, 1.0};
 	theme.meh = Color{0.969, 0.796, 0.31, 1.0};
 	theme.miss = Color{0.957, 0.376, 0.416, 1.0};
+	theme.slider_break = Color{0.71, 0.48, 0.94, 1.0};
 	theme.progress_track = Color{1.0, 1.0, 1.0, 0.14};
 	theme.progress_fill = Color{1.0, 1.0, 1.0, 0.85};
 

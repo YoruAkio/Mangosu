@@ -81,6 +81,8 @@ std::optional<GameState> parse_payload(std::string_view text) {
 	state.hits.ok = static_cast<int>(number_field(hits, "100"));
 	state.hits.meh = static_cast<int>(number_field(hits, "50"));
 	state.hits.miss = static_cast<int>(number_field(hits, "0"));
+	state.hits.slider_break =
+		static_cast<int>(number_field(hits, "sliderBreaks"));
 
 	const auto &pp = object_field(play, "pp");
 	state.pp = number_field(pp, "current");

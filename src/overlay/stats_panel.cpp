@@ -8,7 +8,7 @@ namespace mangosu {
 namespace {
 
 // great can pass 999 on long maps, the other counters rarely do
-constexpr std::array<int, 4> reserved_count_digits = {4, 3, 3, 3};
+constexpr std::array<int, 5> reserved_count_digits = {4, 3, 3, 3, 3};
 constexpr int reserved_pp_digits = 4;
 
 constexpr double hit_column_width = 56.0;
@@ -21,6 +21,11 @@ constexpr double dash_gap = 7.0;
 constexpr double bar_height = 4.0;
 constexpr double bar_gap = 8.0;
 
+constexpr std::array<HitKind, 5> hit_kinds = {
+	HitKind::Great, HitKind::Ok,		  HitKind::Meh,
+	HitKind::Miss,	HitKind::SliderBreak,
+};
+
 double now_seconds() {
 	using namespace std::chrono;
 	return duration<double>(steady_clock::now().time_since_epoch()).count();
@@ -29,12 +34,12 @@ double now_seconds() {
 } // namespace
 
 StatsPanel::StatsPanel(wayland::Display &display, const Theme &theme,
-					   int margin, double position)
+					   HitVisibility visibility, int margin, double position)
 	: Panel(display, "mangosu-stats",
 			ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
 				ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT,
 			margin, position),
-	  theme_(theme) {}
+	  theme_(theme), visibility_(visibility) {}
 
 void StatsPanel::set_state(const GameState &state) {
 	double now = now_seconds();
@@ -43,11 +48,9 @@ void StatsPanel::set_state(const GameState &state) {
 					   state_.title != state.title ||
 					   state_.version != state.version;
 
-	const std::array<int, 4> values = {
-		state.hits.great,
-		state.hits.ok,
-		state.hits.meh,
-		state.hits.miss,
+	const std::array<int, 5> values = {
+		state.hits.great, state.hits.ok,		   state.hits.meh,
+		state.hits.miss,  state.hits.slider_break,
 	};
 	double pp = state.pp > 0.005 ? state.pp : state.pp_fc;
 	int pp_value = std::max(0, static_cast<int>(std::lround(pp)));
@@ -71,16 +74,48 @@ void StatsPanel::set_state(const GameState &state) {
 }
 
 bool StatsPanel::animating() const {
-	for (const render::RollingNumber &hit : hits_) {
-		if (hit.animating())
+	for (size_t i = 0; i < hits_.size(); i++) {
+		if (hit_visible(hit_kinds[i]) && hits_[i].animating())
 			return true;
 	}
 	return pp_.animating();
 }
 
+bool StatsPanel::hit_visible(HitKind kind) const {
+	switch (kind) {
+	case HitKind::Great:
+		return visibility_.great;
+	case HitKind::Ok:
+		return visibility_.ok;
+	case HitKind::Meh:
+		return visibility_.meh;
+	case HitKind::Miss:
+		return visibility_.miss;
+	case HitKind::SliderBreak:
+		return visibility_.slider_break;
+	}
+	return false;
+}
+
+Color StatsPanel::hit_color(const Theme &theme, HitKind kind) {
+	switch (kind) {
+	case HitKind::Great:
+		return theme.great;
+	case HitKind::Ok:
+		return theme.ok;
+	case HitKind::Meh:
+		return theme.meh;
+	case HitKind::Miss:
+		return theme.miss;
+	case HitKind::SliderBreak:
+		return theme.slider_break;
+	}
+	return theme.great;
+}
+
 void StatsPanel::build(render::Painter &painter) {
 	layout_ = {};
-	columns_ = {};
+	columns_.clear();
 	if (!state_.has_beatmap)
 		return;
 
@@ -97,8 +132,13 @@ void StatsPanel::build(render::Painter &painter) {
 	// values above their reserve shrink to fit
 	double x = padding_x;
 	for (size_t i = 0; i < hits_.size(); i++) {
-		Column &column = columns_[i];
+		HitKind kind = hit_kinds[i];
+		if (!hit_visible(kind))
+			continue;
+
+		Column column;
 		column.roll = &hits_[i];
+		column.color = hit_color(theme_, kind);
 		int slots = reserved_count_digits[i];
 		int digits = hits_[i].digits();
 		column.style = theme_.hit_count;
@@ -110,6 +150,7 @@ void StatsPanel::build(render::Painter &painter) {
 		}
 		column.content_width = column.metrics.cell_width * digits;
 		column.center = x + column_width / 2.0;
+		columns_.push_back(column);
 		x += column_width;
 	}
 
@@ -128,7 +169,9 @@ void StatsPanel::build(render::Painter &painter) {
 	double suffix_width = painter.text_width("pp", theme_.pp_suffix);
 	double pp_group_width = pp_base_metrics.cell_width * reserved_pp_digits +
 							pp_gap * scale + suffix_width;
-	layout_.width = x + gap + pp_group_width + padding_x;
+	if (!columns_.empty())
+		x += gap;
+	layout_.width = x + pp_group_width + padding_x;
 	layout_.pp_suffix_x = layout_.width - padding_x - suffix_width;
 	layout_.pp_right = layout_.pp_suffix_x - pp_gap * scale;
 
@@ -142,11 +185,13 @@ void StatsPanel::build(render::Painter &painter) {
 		painter.ink_extents("0", theme_.hit_count);
 	const render::InkExtents pp_ink =
 		painter.ink_extents("0", layout_.pp_style);
-	double hit_text_height =
-		hit_ink.bottom - hit_ink.top + dash_gap * scale + dash_h;
+	double hit_text_height = columns_.empty() ? 0.0
+											  : hit_ink.bottom - hit_ink.top +
+													dash_gap * scale + dash_h;
 	double pp_height = pp_ink.bottom - pp_ink.top;
 	double text_height = std::max(hit_text_height, pp_height);
-	double content_height = text_height + bar_gap * scale + bar_h;
+	double content_height =
+		text_height + (columns_.empty() ? 0.0 : bar_gap * scale + bar_h);
 
 	layout_.height =
 		padding_y * 2.0 + pp_base_metrics.line_height + bar_gap * scale + bar_h;
@@ -164,7 +209,7 @@ void StatsPanel::build(render::Painter &painter) {
 	layout_.dash_height = dash_h;
 	layout_.bar_x = padding_x;
 	layout_.bar_y = content_top + text_height + bar_gap * scale;
-	layout_.bar_width = column_width * static_cast<double>(hits_.size());
+	layout_.bar_width = column_width * static_cast<double>(columns_.size());
 	layout_.bar_height = bar_h;
 	layout_.visible = true;
 }
@@ -189,9 +234,7 @@ void StatsPanel::paint(render::Painter &painter, uint32_t width,
 	painter.fill_rounded_rect(0.0, 0.0, width, height, theme_.radius,
 							  theme_.panel);
 
-	const Color colors[] = {theme_.great, theme_.ok, theme_.meh, theme_.miss};
-	for (size_t i = 0; i < columns_.size(); i++) {
-		Column &column = columns_[i];
+	for (Column &column : columns_) {
 		if (!column.roll)
 			continue;
 		double right = column.center + column.content_width / 2.0;
@@ -200,13 +243,16 @@ void StatsPanel::paint(render::Painter &painter, uint32_t width,
 		painter.fill_rounded_rect(column.center - layout_.dash_width / 2.0,
 								  layout_.dash_y, layout_.dash_width,
 								  layout_.dash_height,
-								  layout_.dash_height / 2.0, colors[i]);
+								  layout_.dash_height / 2.0, column.color);
 	}
 
 	pp_.draw(painter, layout_.pp_style, layout_.pp_metrics, layout_.pp_right,
 			 layout_.pp_baseline);
 	painter.draw_text("pp", theme_.pp_suffix, layout_.pp_suffix_x,
 					  layout_.pp_suffix_top);
+
+	if (layout_.bar_width <= 0.0)
+		return;
 
 	double bar_radius = layout_.bar_height / 2.0;
 	painter.fill_rounded_rect(layout_.bar_x, layout_.bar_y, layout_.bar_width,

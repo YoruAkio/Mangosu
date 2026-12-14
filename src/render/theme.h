@@ -28,6 +28,7 @@ struct Theme {
 	Color ok;
 	Color meh;
 	Color miss;
+	Color slider_break;
 	Color progress_track;
 	Color progress_fill;
 

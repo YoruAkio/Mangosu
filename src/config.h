@@ -1,9 +1,20 @@
 #ifndef MANGOSU_CONFIG_H
 #define MANGOSU_CONFIG_H
 
+#include <cstdint>
+#include <optional>
 #include <string>
 
 namespace mangosu {
+
+struct HitVisibility {
+	bool great = true;
+	bool ok = true;
+	bool meh = true;
+	bool miss = true;
+	bool slider_break = false;
+	bool operator==(const HitVisibility &) const = default;
+};
 
 struct Config {
 	std::string url = "ws://127.0.0.1:24050/websocket/v2";
@@ -12,11 +23,38 @@ struct Config {
 	int margin = 24;
 	double position = 0.75;
 	double ui_scale = 1.0;
+	HitVisibility hits;
+	bool operator==(const Config &) const = default;
+};
+
+struct CliOverrides {
+	std::string config_path;
+	std::optional<std::string> url;
+	std::optional<std::string> font;
+	std::optional<std::string> background;
+	std::optional<int> margin;
+	std::optional<double> position;
+	std::optional<double> ui_scale;
+};
+
+struct ConfigStamp {
+	std::int64_t modified_ns = 0;
+	std::int64_t size = 0;
+	bool valid = false;
+	bool operator==(const ConfigStamp &) const = default;
 };
 
 enum class ConfigResult { Ok, ExitSuccess, ExitFailure };
 
-ConfigResult parse_config(Config &config, int argc, char **argv);
+ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv);
+
+std::string default_config_path();
+bool ensure_config_file(const std::string &path, std::string &error);
+bool read_config_file(const std::string &path, Config &config,
+					  std::string &error);
+void apply_cli_overrides(Config &config, const CliOverrides &overrides);
+void sanitize_config(Config &config);
+ConfigStamp file_stamp(const std::string &path);
 
 } // namespace mangosu
 

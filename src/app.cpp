@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <poll.h>
+#include <utility>
 
 namespace mangosu {
 namespace {
@@ -17,13 +18,18 @@ void handle_signal(int) { stop_requested = 1; }
 
 } // namespace
 
-Application::Application(Config config)
-	: config_(std::move(config)), theme_(Theme::from_config(config_)),
-	  tosu_(config_.url) {}
+Application::Application(Config config, CliOverrides overrides,
+						 std::string config_path)
+	: config_(std::move(config)), overrides_(std::move(overrides)),
+	  config_path_(std::move(config_path)),
+	  config_stamp_(file_stamp(config_path_)),
+	  theme_(Theme::from_config(config_)),
+	  tosu_(std::make_unique<tosu::Client>(config_.url)) {}
 
 Application::~Application() {
 	stats_.reset();
 	now_playing_.reset();
+	tosu_.reset();
 	display_.destroy();
 }
 
@@ -49,8 +55,8 @@ bool Application::initialize() {
 
 	now_playing_ =
 		std::make_unique<NowPlayingPanel>(display_, theme_, config_.margin);
-	stats_ = std::make_unique<StatsPanel>(display_, theme_, config_.margin,
-										  config_.position);
+	stats_ = std::make_unique<StatsPanel>(display_, theme_, config_.hits,
+										  config_.margin, config_.position);
 	display_.output_changed = [this] {
 		if (now_playing_)
 			now_playing_->mark_dirty();
@@ -74,6 +80,56 @@ void Application::render_panels() {
 		stats_->mark_dirty();
 }
 
+bool Application::rebuild_panels() {
+	auto now_playing =
+		std::make_unique<NowPlayingPanel>(display_, theme_, config_.margin);
+	auto stats = std::make_unique<StatsPanel>(display_, theme_, config_.hits,
+											  config_.margin, config_.position);
+	if (now_playing->closed() || stats->closed())
+		return false;
+
+	now_playing_ = std::move(now_playing);
+	stats_ = std::move(stats);
+	if (has_state_)
+		apply_state(state_);
+	return true;
+}
+
+void Application::check_config_reload() {
+	ConfigStamp stamp = file_stamp(config_path_);
+	if (!stamp.valid || stamp == config_stamp_)
+		return;
+	config_stamp_ = stamp;
+
+	Config updated;
+	std::string error;
+	if (!read_config_file(config_path_, updated, error)) {
+		std::fprintf(stderr, "mangosu: config reload failed: %s\n",
+					 error.c_str());
+		return;
+	}
+	apply_cli_overrides(updated, overrides_);
+	sanitize_config(updated);
+	if (updated == config_)
+		return;
+
+	bool url_changed = updated.url != config_.url;
+	config_ = std::move(updated);
+	theme_ = Theme::from_config(config_);
+	if (!rebuild_panels()) {
+		std::fprintf(stderr, "mangosu: unable to apply config\n");
+		return;
+	}
+	if (url_changed) {
+		tosu_ = std::make_unique<tosu::Client>(config_.url);
+		has_state_ = false;
+		state_ = {};
+		apply_state(state_);
+	}
+	std::fprintf(stderr, "mangosu: reloaded config from %s\n",
+				 config_path_.c_str());
+}
+
 void Application::event_loop() {
 	using Clock = std::chrono::steady_clock;
 	auto frame_interval = [this] {
@@ -85,8 +141,15 @@ void Application::event_loop() {
 	auto any_dirty = [this] {
 		return now_playing_->dirty() || stats_->dirty();
 	};
+	auto next_config_check = Clock::now();
 
 	while (!stop_requested) {
+		auto now = Clock::now();
+		if (now >= next_config_check) {
+			check_config_reload();
+			next_config_check = now + std::chrono::milliseconds(250);
+		}
+
 		if (!display_.flush())
 			break;
 
@@ -94,14 +157,14 @@ void Application::event_loop() {
 		int count = 0;
 		descriptors[count++] = {
 			.fd = display_.fd(), .events = POLLIN, .revents = 0};
-		int socket_fd = tosu_.fd();
+		int socket_fd = tosu_->fd();
 		if (socket_fd >= 0) {
 			descriptors[count++] = {
-				.fd = socket_fd, .events = tosu_.events(), .revents = 0};
+				.fd = socket_fd, .events = tosu_->events(), .revents = 0};
 		}
 
 		int timeout = 200;
-		auto now = Clock::now();
+		now = Clock::now();
 		if (any_dirty()) {
 			auto due = last_render + frame_interval();
 			timeout =
@@ -112,8 +175,8 @@ void Application::event_loop() {
 							  due - now)
 							  .count()) +
 						  1;
-		} else if (!tosu_.connected()) {
-			timeout = std::clamp(tosu_.retry_in_ms(), 0, 200);
+		} else if (!tosu_->connected()) {
+			timeout = std::clamp(tosu_->retry_in_ms(), 0, 200);
 		}
 
 		int ready = poll(descriptors, count, timeout);
@@ -128,8 +191,8 @@ void Application::event_loop() {
 		if (descriptors[0].revents & (POLLHUP | POLLERR))
 			break;
 
-		if (tosu_.update()) {
-			const GameState &state = tosu_.state();
+		if (tosu_->update()) {
+			const GameState &state = tosu_->state();
 			if (!has_state_ || !(state == state_)) {
 				state_ = state;
 				has_state_ = true;

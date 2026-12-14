@@ -1,18 +1,22 @@
 #ifndef MANGOSU_OVERLAY_STATS_PANEL_H
 #define MANGOSU_OVERLAY_STATS_PANEL_H
 
+#include "config.h"
 #include "overlay/panel.h"
 #include "render/rolling_number.h"
 #include "render/theme.h"
 #include "tosu/game_state.h"
 #include <array>
+#include <vector>
 
 namespace mangosu {
 
+enum class HitKind { Great, Ok, Meh, Miss, SliderBreak };
+
 class StatsPanel : public Panel {
   public:
-	StatsPanel(wayland::Display &display, const Theme &theme, int margin,
-			   double position);
+	StatsPanel(wayland::Display &display, const Theme &theme,
+			   HitVisibility visibility, int margin, double position);
 	void set_state(const GameState &state);
 	bool animating() const;
 
@@ -26,6 +30,7 @@ class StatsPanel : public Panel {
 		render::RollingNumber *roll = nullptr;
 		TextStyle style;
 		render::NumberMetrics metrics;
+		Color color;
 		double center = 0.0;
 		double content_width = 0.0;
 	};
@@ -51,12 +56,15 @@ class StatsPanel : public Panel {
 	};
 
 	void build(render::Painter &painter);
+	bool hit_visible(HitKind kind) const;
+	static Color hit_color(const Theme &theme, HitKind kind);
 
 	const Theme &theme_;
+	HitVisibility visibility_;
 	GameState state_;
-	std::array<render::RollingNumber, 4> hits_;
+	std::array<render::RollingNumber, 5> hits_;
 	render::RollingNumber pp_;
-	std::array<Column, 4> columns_{};
+	std::vector<Column> columns_;
 	Layout layout_;
 	bool needs_layout_ = true;
 	bool initialized_ = false;
