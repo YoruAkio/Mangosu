@@ -26,7 +26,7 @@ capture.
   line and [Poppins](https://fonts.google.com/specimen/Poppins) for the stats,
   loaded at startup through fontconfig, with a system font fallback.
 - Reads the tosu v2 WebSocket API (`/websocket/v2`), reconnects automatically.
-- Config lives in a TOML file next to the executable and is reloaded while
+- Config lives in `~/.config/mangosu/mangosu.toml` and is reloaded while
   mangosu is running.
 - Panels hide when no beatmap is loaded.
 - Honors the output scale, bundled wayland protocol is used for layer-shell.
@@ -58,7 +58,7 @@ Run it:
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `-c, --config PATH` | configuration file | `mangosu.toml` next to the executable |
+| `-c, --config PATH` | configuration file | `~/.config/mangosu/mangosu.toml` |
 | `-u, --url URL` | tosu address, `host:port` or a full `ws://` URL | `ws://127.0.0.1:24050/websocket/v2` |
 | `-F, --font FAMILY` | now playing font family | `Allo` |
 | `-b, --background COLOR` | panel color as `#RRGGBB` or `#RRGGBBAA` | `#0B0C12E6` |
@@ -82,9 +82,14 @@ Examples:
 
 ## Configuration
 
-On first run mangosu creates `mangosu.toml` next to the executable. Use
+On first run mangosu creates `~/.config/mangosu/mangosu.toml`, or
+`$XDG_CONFIG_HOME/mangosu/mangosu.toml` when `XDG_CONFIG_HOME` is set. Use
 `-c PATH` to load a file from somewhere else; a missing file is created with
 the defaults there too. Command line options override values from the file.
+
+An older `mangosu.toml` sitting next to the executable is migrated to the
+config directory automatically, so rebuilding or wiping `build/` no longer
+loses the configuration.
 
 ```toml
 url = "ws://127.0.0.1:24050/websocket/v2"
@@ -96,7 +101,7 @@ scale = 1.0
 [now_playing]
 # centre of the title on screen, 0 = left/top edge, 1 = right/bottom edge
 x = 0.0
-y = 0.10
+y = 0.12
 font_size = 22
 
 [stats]

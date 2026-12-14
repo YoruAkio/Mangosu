@@ -31,7 +31,7 @@ scale = 1.0
 [now_playing]
 # centre of the title on screen, 0 = left/top edge, 1 = right/bottom edge
 x = 0.0
-y = 0.10
+y = 0.12
 font_size = 22
 
 [stats]
@@ -60,8 +60,7 @@ void print_usage(FILE *stream) {
 		"usage: mangosu [options]\n"
 		"\n"
 		"  -c, --config PATH    configuration file\n"
-		"                       (default: mangosu.toml next to the "
-		"executable)\n"
+		"                       (default: ~/.config/mangosu/mangosu.toml)\n"
 		"  -u, --url URL        tosu address (default "
 		"ws://127.0.0.1:24050/websocket/v2)\n"
 		"  -F, --font FAMILY    now playing font family (default Allo)\n"
@@ -87,6 +86,24 @@ std::string executable_dir() {
 	if (slash == std::string::npos)
 		return {};
 	return result.substr(0, slash);
+}
+
+std::string config_home() {
+	const char *xdg = std::getenv("XDG_CONFIG_HOME");
+	if (xdg && *xdg && std::filesystem::path(xdg).is_absolute())
+		return xdg;
+
+	const char *home = std::getenv("HOME");
+	if (home && *home)
+		return std::string(home) + "/.config";
+	return {};
+}
+
+std::string legacy_config_path() {
+	std::string directory = executable_dir();
+	if (directory.empty())
+		return {};
+	return directory + "/mangosu.toml";
 }
 
 double clamped_unit(double value, double fallback) {
@@ -160,6 +177,10 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 }
 
 std::string default_config_path() {
+	std::string home = config_home();
+	if (!home.empty())
+		return home + "/mangosu/mangosu.toml";
+
 	std::string directory = executable_dir();
 	if (directory.empty())
 		return "mangosu.toml";
@@ -183,6 +204,21 @@ bool ensure_config_file(const std::string &path, std::string &error) {
 					": " + code.message();
 			return false;
 		}
+	}
+
+	// keep configs made by older versions next to the executable
+	std::string legacy = legacy_config_path();
+	if (!legacy.empty() && path == default_config_path() &&
+		std::filesystem::exists(legacy, code)) {
+		std::filesystem::copy_file(legacy, path, code);
+		if (code) {
+			error = "unable to migrate config " + legacy + " to " + path +
+					": " + code.message();
+			return false;
+		}
+		std::fprintf(stderr, "mangosu: migrated config from %s to %s\n",
+					 legacy.c_str(), path.c_str());
+		return true;
 	}
 
 	std::ofstream file(path, std::ios::binary);
