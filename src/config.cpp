@@ -1,5 +1,6 @@
 #include "config.h"
 #include <algorithm>
+#include <cctype>
 #include <climits>
 #include <cmath>
 #include <cstdint>
@@ -32,7 +33,8 @@ background = "#0B0C12E6"
 margin = 24
 scale = 1.0
 
-# show the overlay outside gameplay (menu, song select, results)
+# screens where the overlay is visible: false = gameplay only, true = all
+# or a comma-separated list such as "menu, song_select, playing"
 always_show = false
 
 # hide the overlay while another window is focused
@@ -135,6 +137,125 @@ double non_negative(double value, double fallback) {
 	if (!std::isfinite(value))
 		return fallback;
 	return std::max(value, 0.0);
+}
+
+std::string trim(std::string_view value) {
+	size_t begin = 0;
+	while (begin < value.size() &&
+		   std::isspace(static_cast<unsigned char>(value[begin])))
+		begin++;
+	size_t end = value.size();
+	while (end > begin &&
+		   std::isspace(static_cast<unsigned char>(value[end - 1])))
+		end--;
+	return std::string(value.substr(begin, end - begin));
+}
+
+std::string normalize_screen_name(std::string_view value) {
+	std::string name;
+	for (unsigned char character : value) {
+		if (character == '-' || std::isspace(character)) {
+			if (!name.empty() && name.back() != '_')
+				name.push_back('_');
+			continue;
+		}
+		if (character == '_' && !name.empty() && name.back() == '_')
+			continue;
+		name.push_back(static_cast<char>(std::tolower(character)));
+	}
+	while (!name.empty() && name.back() == '_')
+		name.pop_back();
+	return name;
+}
+
+bool apply_screen(std::string_view token, AlwaysShowConfig &config,
+				  std::string &error) {
+	std::string name = normalize_screen_name(trim(token));
+	if (name.empty())
+		return true;
+
+	if (name == "menu") {
+		config.menu = true;
+	} else if (name == "song_select" || name == "select_play" ||
+			   name == "songselect" || name == "selectplay" ||
+			   name == "select_multi" || name == "selectmulti") {
+		config.song_select = true;
+	} else if (name == "result" || name == "results" ||
+			   name == "result_screen" || name == "resultscreen") {
+		config.result = true;
+	} else if (name == "playing" || name == "play" || name == "gameplay") {
+		config.playing = true;
+	} else if (name == "all" || name == "everything") {
+		config.all = true;
+		config.playing = true;
+	} else {
+		error = "unknown screen \"" + trim(token) +
+				"\" (use menu, song_select, result, playing, or all)";
+		return false;
+	}
+	return true;
+}
+
+bool parse_screen_list(std::string_view value, AlwaysShowConfig &config,
+					   std::string &error) {
+	AlwaysShowConfig parsed;
+	parsed.playing = false;
+
+	size_t begin = 0;
+	while (begin <= value.size()) {
+		size_t end = value.find(',', begin);
+		size_t length =
+			end == std::string_view::npos ? value.size() - begin : end - begin;
+		if (!apply_screen(value.substr(begin, length), parsed, error))
+			return false;
+		if (end == std::string_view::npos)
+			break;
+		begin = end + 1;
+	}
+
+	// an empty list keeps the overlay usable during gameplay
+	if (!parsed.all && !parsed.menu && !parsed.song_select && !parsed.result &&
+		!parsed.playing)
+		parsed.playing = true;
+
+	config = parsed;
+	return true;
+}
+
+bool parse_always_show(const toml::node &node, AlwaysShowConfig &config,
+					   std::string &error) {
+	config = {};
+	if (auto boolean = node.as_boolean()) {
+		if (boolean->get()) {
+			config.all = true;
+			config.playing = true;
+		}
+		return true;
+	}
+	if (auto text = node.as_string())
+		return parse_screen_list(text->get(), config, error);
+	if (auto array = node.as_array()) {
+		AlwaysShowConfig parsed;
+		parsed.playing = false;
+		for (const auto &element : *array) {
+			auto text = element.value<std::string>();
+			if (!text) {
+				error = "expected only screen names in the list";
+				return false;
+			}
+			if (!apply_screen(*text, parsed, error))
+				return false;
+		}
+		if (!parsed.all && !parsed.menu && !parsed.song_select &&
+			!parsed.result && !parsed.playing)
+			parsed.playing = true;
+		config = parsed;
+		return true;
+	}
+
+	error = "expected true, false, a comma-separated string, or an array of "
+			"screen names";
+	return false;
 }
 
 } // namespace
@@ -276,10 +397,15 @@ bool read_config_file(const std::string &path, Config &config,
 	loaded.margin =
 		static_cast<int>(table["margin"].value_or<int64_t>(loaded.margin));
 	loaded.ui_scale = table["scale"].value_or(loaded.ui_scale);
-	if (auto value = table["always_show"].value<bool>())
-		loaded.always_show = *value;
-	else if (auto value = table["always-show"].value<bool>())
-		loaded.always_show = *value;
+
+	const toml::node *visibility = table["always_show"].node();
+	if (!visibility)
+		visibility = table["always-show"].node();
+	if (visibility &&
+		!parse_always_show(*visibility, loaded.always_show, error)) {
+		error = "invalid always_show in " + path + ": " + error;
+		return false;
+	}
 
 	if (auto value = table["hide_when_unfocused"].value<bool>())
 		loaded.hide_when_unfocused = *value;

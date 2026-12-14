@@ -72,9 +72,20 @@ std::optional<GameState> parse_payload(std::string_view text) {
 				   [](unsigned char character) {
 					   return static_cast<char>(std::tolower(character));
 				   });
-	int state_number = static_cast<int>(number_field(state_info, "number"));
+	int state_number = -1;
+	if (const nlohmann::json *number = field(state_info, "number")) {
+		if (number->is_number())
+			state_number = static_cast<int>(number->get<double>());
+	}
 	state.in_game = state_name == "play" || state_number == 2;
-	state.in_song_select = state_name == "selectplay" || state_number == 5;
+	state.in_song_select =
+		state_name == "selectplay" || state_name == "selectmulti" ||
+		state_name == "songselect" || state_name == "song_select" ||
+		state_number == 5 || state_number == 13;
+	state.in_menu =
+		state_name == "menu" || state_name == "mainmenu" || state_number == 0;
+	state.in_result = state_name == "resultscreen" || state_name == "result" ||
+					  state_name == "results" || state_number == 7;
 
 	const auto &time = object_field(beatmap, "time");
 	state.length_ms = static_cast<int>(number_field(time, "mp3Length"));

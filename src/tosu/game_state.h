@@ -18,6 +18,8 @@ struct GameState {
 	bool has_beatmap = false;
 	bool in_game = false;
 	bool in_song_select = false;
+	bool in_menu = false;
+	bool in_result = false;
 	std::string artist;
 	std::string title;
 	std::string mapper;

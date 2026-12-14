@@ -98,7 +98,8 @@ sudo apt install meson ninja-build pkg-config g++ \
 
 - **Gameplay-only by default**:
   - Hidden while osu! is in the menu, song select, or results screen.
-  - Set `always_show = true` to keep the overlay visible outside gameplay.
+  - Set `always_show` to a list such as `"menu, song_select, playing"` to
+    choose which screens show the overlay.
 
 - **Focus-aware**:
   - Hides when osu! is not the focused window and returns when you switch back.
@@ -113,7 +114,7 @@ sudo apt install meson ninja-build pkg-config g++ \
   - White great / ok / meh / miss counters with colored accent bars.
   - Large right-aligned pp with a smaller `pp` suffix. It starts at 0 during
     gameplay and shows the full-combo maximum in song select when
-    `always_show = true`.
+    `song_select` is included in `always_show`.
   - Progress bar under the hit counters only.
   - Optional slider break counter, hidden by default.
   - Hidden counters close up automatically; the panel sizes itself from its
@@ -122,6 +123,7 @@ sudo apt install meson ninja-build pkg-config g++ \
 - **Odometer animations**:
   - Digits roll up when a value grows, down when it shrinks, and retarget
     smoothly during fast updates.
+  - Page changes roll the counters and pp to their new values.
   - Fixed reserved slots keep the panel stable while values change.
 
 - **TOML configuration**:
@@ -181,7 +183,8 @@ background = "#0B0C12E6"
 margin = 24
 scale = 1.0
 
-# show the overlay outside gameplay (menu, song select, results)
+# screens where the overlay is visible: false = gameplay only, true = all
+# or a comma-separated list such as "menu, song_select, playing"
 always_show = false
 
 # hide the overlay while another window is focused
@@ -219,10 +222,24 @@ multiplies all configured sizes, so it can be used for a quick global resize on
 top of the per-font values. The stats panel sizes itself from its content,
 fonts, and padding.
 
-`always_show` controls whether the overlay appears outside gameplay. It is
-`false` by default, so the panels only show while a beatmap is being played.
-Set it to `true` to keep them visible in the menu, song select, and results
-screen. The hyphenated `always-show` key is accepted as an alias.
+`always_show` chooses which screens show the overlay. `false` keeps the original
+gameplay-only behavior and `true` shows it on every screen with beatmap data. A
+string lists exactly the screens to show:
+
+```toml
+# menu, song select, and gameplay
+always_show = "menu, song_select, playing"
+
+# or song select, gameplay, and results
+# always_show = "song_select, playing, result"
+```
+
+The accepted names are `menu`, `song_select`, `result`, `playing`, and `all`.
+Names are case-insensitive, spaces and hyphens are treated like underscores, and
+a TOML array such as `["song_select", "playing"]` works too. Include `playing`
+when the overlay should remain visible during a play. An unknown name makes the
+config fail to load with an error. The hyphenated `always-show` key is accepted
+as an alias.
 
 `hide_when_unfocused` hides the overlay while another window is focused and
 shows it again when osu! regains focus. It is `true` by default. Set it to

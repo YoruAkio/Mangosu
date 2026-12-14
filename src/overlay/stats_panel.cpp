@@ -48,12 +48,10 @@ void StatsPanel::set_state(const GameState &state) {
 					   !state.has_beatmap || state_.artist != state.artist ||
 					   state_.title != state.title ||
 					   state_.version != state.version;
-	// snap instead of rolling between song select, gameplay, and results so a
-	// new play starts at its own pp instead of the previous full-combo value
-	bool mode_changed =
-		initialized_ && (state.in_game != state_.in_game ||
-						 state.in_song_select != state_.in_song_select);
-	bool reset = map_changed || mode_changed;
+	// entering a play snaps to its own values; pages such as result and song
+	// select roll between each other instead
+	bool entered_game = initialized_ && state.in_game && !state_.in_game;
+	bool reset = map_changed || entered_game;
 
 	const std::array<int, 5> values = {
 		state.hits.great, state.hits.ok,		   state.hits.meh,

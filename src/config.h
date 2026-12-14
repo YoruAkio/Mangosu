@@ -35,13 +35,22 @@ struct StatsConfig {
 	bool operator==(const StatsConfig &) const = default;
 };
 
+struct AlwaysShowConfig {
+	bool menu = false;
+	bool song_select = false;
+	bool result = false;
+	bool playing = true;
+	bool all = false;
+	bool operator==(const AlwaysShowConfig &) const = default;
+};
+
 struct Config {
 	std::string url = "ws://127.0.0.1:24050/websocket/v2";
 	std::string font = "Allo";
 	std::string background = "#0B0C12E6";
 	int margin = 24;
 	double ui_scale = 1.0;
-	bool always_show = false;
+	AlwaysShowConfig always_show;
 	bool hide_when_unfocused = true;
 	NowPlayingConfig now_playing;
 	StatsConfig stats;

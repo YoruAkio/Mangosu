@@ -43,12 +43,21 @@ class RollingNumber {
 		bool active = false;
 	};
 
+	struct Sweep {
+		bool active = false;
+		int from = 0;
+		int to = 0;
+		double start = 0.0;
+	};
+
 	void start(Digit &digit, double target, double now);
+	void set_static(int value);
 	static int digit_count(int value);
 	static int digit_at(int value, int place);
 	static int wrap_digit(double position);
 
 	std::vector<Digit> digits_;
+	Sweep sweep_;
 	int value_ = 0;
 	bool initialized_ = false;
 	bool animating_ = false;

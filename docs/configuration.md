@@ -46,7 +46,8 @@ background = "#0B0C12E6"
 margin = 24
 scale = 1.0
 
-# show the overlay outside gameplay (menu, song select, results)
+# screens where the overlay is visible: false = gameplay only, true = all
+# or a comma-separated list such as "menu, song_select, playing"
 always_show = false
 
 # hide the overlay while another window is focused
@@ -84,7 +85,7 @@ slider_break = false
 | `background` | string | `#0B0C12E6` | Stats panel color as `#RRGGBB` or `#RRGGBBAA`. |
 | `margin` | integer | `24` | Minimum distance in pixels between a panel and the screen edge. |
 | `scale` | number | `1.0` | Multiplier applied to every font and panel size. |
-| `always_show` | boolean | `false` | Keep the overlay visible outside gameplay. |
+| `always_show` | boolean, string, or array | `false` | Screens where the overlay is visible. `false` = gameplay only, `true` = all. |
 | `hide_when_unfocused` | boolean | `true` | Hide the overlay while another window is focused. |
 
 All overlay text uses the `font` family. Mangosu bundles Allo, so the default
@@ -93,13 +94,33 @@ works without installing anything system-wide.
 ## Visibility
 
 Mangosu reads the game state from tosu and shows the panels only while osu! is
-playing a beatmap. The menu, song select, editor, and results screen are hidden.
-This prevents the overlay from covering menus or lingering after a map ends.
+playing a beatmap by default. The menu, song select, editor, and results screen
+are hidden. This prevents the overlay from covering menus or lingering after a
+map ends.
 
-Set `always_show = true` to show the overlay whenever tosu has beatmap data,
-regardless of the current game state. `always-show` is accepted as an alias for
-the same option. The overlay still needs beatmap data, so it stays hidden while
-tosu is disconnected or no beatmap is loaded.
+`always_show` selects which screens show the overlay:
+
+- `false` keeps the default gameplay-only behavior.
+- `true` shows the overlay on every screen with beatmap data.
+- A comma-separated string lists exactly the screens to show.
+
+```toml
+# menu, song select, and gameplay
+always_show = "menu, song_select, playing"
+
+# or song select, gameplay, and results
+# always_show = "song_select, playing, result"
+```
+
+The accepted names are `menu`, `song_select`, `result`, `playing`, and `all`.
+Names are case-insensitive, spaces and hyphens are treated like underscores, and
+a TOML array such as `["song_select", "playing"]` works too. Include `playing`
+when the overlay should stay visible during a play. An unknown name makes the
+config fail to load with an error. `always-show` is accepted as an alias for the
+key.
+
+The overlay still needs beatmap data, so it stays hidden while tosu is
+disconnected or no beatmap is loaded.
 
 `hide_when_unfocused = true` hides the overlay when osu! loses focus, for
 example while you browse YouTube or Spotify, and shows it again when you switch
@@ -139,8 +160,8 @@ follow `hit_font_size` so the layout keeps its proportions.
 
 The pp value is right-aligned, and hidden hit counters are removed from the
 layout; the remaining columns close up automatically. During gameplay it shows
-the current play's pp, starting at 0 before the first hit. When
-`always_show = true`, song select shows the maximum pp for a 100% full combo
+the current play's pp, starting at 0 before the first hit. When `always_show`
+includes `song_select`, song select shows the maximum pp for a 100% full combo
 instead.
 
 ## `[hits]`

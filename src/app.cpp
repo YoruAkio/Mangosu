@@ -74,8 +74,13 @@ bool Application::initialize() {
 }
 
 void Application::apply_state(const GameState &state) {
-	// hide in menus, song select, and results unless always_show is enabled
-	bool visible = config_.always_show || state.in_game;
+	// the string always_show form lists exactly which screens are visible;
+	// false keeps the original gameplay-only behavior
+	const AlwaysShowConfig &visibility = config_.always_show;
+	bool visible = visibility.all || (visibility.menu && state.in_menu) ||
+				   (visibility.song_select && state.in_song_select) ||
+				   (visibility.result && state.in_result) ||
+				   (visibility.playing && state.in_game);
 	if (config_.hide_when_unfocused && !display_.game_focused())
 		visible = false;
 

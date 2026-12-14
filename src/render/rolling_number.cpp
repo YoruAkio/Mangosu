@@ -46,6 +46,13 @@ NumberMetrics measure_number(Painter &painter, const TextStyle &style) {
 
 void RollingNumber::reset(int value) {
 	value = std::max(value, 0);
+	set_static(value);
+	sweep_ = {};
+	initialized_ = true;
+	animating_ = false;
+}
+
+void RollingNumber::set_static(int value) {
 	value_ = value;
 	int count = digit_count(value);
 	digits_.assign(count, Digit{});
@@ -53,8 +60,6 @@ void RollingNumber::reset(int value) {
 		digits_[place].position = digit_at(value, place);
 		digits_[place].to = digits_[place].position;
 	}
-	initialized_ = true;
-	animating_ = false;
 }
 
 int RollingNumber::digits() const {
@@ -75,17 +80,29 @@ void RollingNumber::set(int value, double now) {
 		reset(value);
 		return;
 	}
-	if (value == value_)
-		return;
 
 	update(now);
+
+	if (sweep_.active) {
+		if (value == sweep_.to)
+			return;
+		// retarget from the value currently on screen
+		sweep_.active = false;
+		animating_ = false;
+		if (value == value_)
+			return;
+	} else if (value == value_) {
+		return;
+	}
 
 	int count = digit_count(value);
 	int current = static_cast<int>(digits_.size());
 	if (value < value_ && count < current) {
-		// shrinking the digit count would leave a fake leading zero on
-		// screen, so reset those jumps instead of rolling them
-		reset(value);
+		// rolling a shrinking digit count would leave a fake leading zero on
+		// screen, so count the value down and drop digits as they disappear
+		set_static(value_);
+		sweep_ = {.active = true, .from = value_, .to = value, .start = now};
+		animating_ = true;
 		return;
 	}
 
@@ -123,6 +140,23 @@ void RollingNumber::set(int value, double now) {
 }
 
 bool RollingNumber::update(double now) {
+	if (sweep_.active) {
+		double progress = (now - sweep_.start) / roll_duration;
+		if (progress >= 1.0) {
+			sweep_.active = false;
+			set_static(sweep_.to);
+			animating_ = false;
+			return false;
+		}
+
+		double eased = 1.0 - std::pow(1.0 - std::max(progress, 0.0), 3.0);
+		int value = static_cast<int>(
+			std::lround(sweep_.from + (sweep_.to - sweep_.from) * eased));
+		set_static(value);
+		animating_ = true;
+		return true;
+	}
+
 	bool animating = false;
 	for (Digit &digit : digits_) {
 		if (!digit.active)
