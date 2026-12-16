@@ -28,6 +28,7 @@ Application::Application(Config config, CliOverrides overrides,
 
 Application::~Application() {
 	display_.focus_changed = nullptr;
+	display_.game_output_changed = nullptr;
 	mods_.reset();
 	stats_.reset();
 	now_playing_.reset();
@@ -63,6 +64,11 @@ bool Application::initialize() {
 										  config_.stats.y);
 	mods_ =
 		std::make_unique<ModsPanel>(display_, theme_, *stats_, config_.margin);
+	display_.game_output_changed = [this] {
+		if (!rebuild_panels())
+			std::fprintf(stderr,
+						 "mangosu: unable to move overlay to osu output\n");
+	};
 	display_.output_changed = [this] {
 		if (now_playing_)
 			now_playing_->mark_dirty();

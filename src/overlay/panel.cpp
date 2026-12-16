@@ -10,6 +10,7 @@ namespace mangosu {
 Panel::Panel(wayland::Display &display, const std::string &name_space,
 			 int margin, double x, double y)
 	: display_(display), margin_(margin), position_x_(x), position_y_(y) {
+	output_ = display_.game_output();
 	surface_ = wl_compositor_create_surface(display_.compositor());
 	if (!surface_) {
 		std::fprintf(stderr, "mangosu: unable to create wayland surface\n");
@@ -28,7 +29,7 @@ Panel::Panel(wayland::Display &display, const std::string &name_space,
 	wl_region_destroy(input);
 
 	layer_ = zwlr_layer_shell_v1_get_layer_surface(
-		display_.layer_shell(), surface_, nullptr,
+		display_.layer_shell(), surface_, output_,
 		ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY, name_space.c_str());
 	if (!layer_) {
 		std::fprintf(stderr, "mangosu: unable to create layer surface\n");
@@ -90,7 +91,9 @@ void Panel::handle_closed(void *data, zwlr_layer_surface_v1 *) {
 
 void Panel::handle_enter(void *data, wl_surface *, wl_output *output) {
 	auto *panel = static_cast<Panel *>(data);
-	if (panel->output_ == output)
+	// panels bound to the game output ignore transient enters for other
+	// outputs; only learn the compositor choice when the panel is unbound
+	if (panel->output_)
 		return;
 	panel->output_ = output;
 	panel->dirty_ = true;

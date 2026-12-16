@@ -134,6 +134,18 @@ back to osu!. Set it to `false` to keep the overlay visible in the background.
 `wlr-foreign-toplevel-management` protocol; if the compositor does not provide
 it, the overlay stays visible because focus cannot be determined.
 
+## Multi-monitor
+
+Mangosu follows the osu! window automatically. Each panel uses the output
+reported for the osu! toplevel, so the overlay appears on the monitor that
+contains the game and moves when the window moves to another monitor. Panel
+positions stay relative to that output, and no per-monitor configuration is
+needed.
+
+This also uses `wlr-foreign-toplevel-management`. If the compositor does not
+report toplevel outputs, the panels fall back to the compositor's default
+output.
+
 ## `[now_playing]`
 
 | Option | Type | Default | Description |

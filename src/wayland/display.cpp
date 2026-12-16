@@ -64,6 +64,7 @@ bool Display::connect(std::string &error) {
 	wl_registry_add_listener(registry_, &registry_listener, this);
 	wl_display_roundtrip(display_);
 	wl_display_roundtrip(display_);
+	update_game_output();
 
 	if (!compositor_ || !shm_ || !layer_shell_) {
 		error = "compositor is missing wlr-layer-shell support";
@@ -196,15 +197,34 @@ void Display::remove_output(uint32_t name) {
 		[name](const Output *output) { return output->name == name; });
 	if (it == outputs_.end())
 		return;
-	wl_output_destroy((*it)->handle);
+	wl_output *handle = (*it)->handle;
+	for (auto &toplevel : toplevels_)
+		std::erase(toplevel->outputs, handle);
+	wl_output_destroy(handle);
 	delete *it;
 	outputs_.erase(it);
 	notify_output_changed();
+	update_game_output();
 }
 
 void Display::notify_output_changed() {
 	if (output_changed)
 		output_changed();
+}
+
+bool Display::is_game_toplevel(const ForeignToplevel &toplevel) {
+	std::string app_id = lowercase(toplevel.app_id);
+	std::string title = lowercase(toplevel.title);
+
+	// osu can appear as a gamescope window, a wine window, or a native
+	// wayland toplevel depending on how it was launched
+	if (app_id.rfind("osu", 0) == 0)
+		return true;
+	if (app_id == "gamescope" || app_id.find("wine") != std::string::npos)
+		return title.find("osu") != std::string::npos;
+	if (app_id.empty())
+		return title.find("osu!") != std::string::npos;
+	return false;
 }
 
 bool Display::game_focused() const {
@@ -214,19 +234,7 @@ bool Display::game_focused() const {
 
 	bool found = false;
 	for (const auto &toplevel : toplevels_) {
-		std::string app_id = lowercase(toplevel->app_id);
-		std::string title = lowercase(toplevel->title);
-
-		// osu can appear as a gamescope window, a wine window, or a native
-		// wayland toplevel depending on how it was launched
-		bool osu = app_id.rfind("osu", 0) == 0;
-		if (!osu && (app_id == "gamescope" ||
-					 app_id.find("wine") != std::string::npos)) {
-			osu = title.find("osu") != std::string::npos;
-		}
-		if (!osu && app_id.empty())
-			osu = title.find("osu!") != std::string::npos;
-		if (!osu)
+		if (!is_game_toplevel(*toplevel))
 			continue;
 
 		found = true;
@@ -234,6 +242,28 @@ bool Display::game_focused() const {
 			return true;
 	}
 	return !found;
+}
+
+void Display::update_game_output() {
+	// follow the active osu toplevel, falling back to any osu window that
+	// reports an output
+	wl_output *target = nullptr;
+	for (const auto &toplevel : toplevels_) {
+		if (!is_game_toplevel(*toplevel) || toplevel->outputs.empty())
+			continue;
+		if (toplevel->activated) {
+			target = toplevel->outputs.front();
+			break;
+		}
+		if (!target)
+			target = toplevel->outputs.front();
+	}
+
+	if (target == game_output_)
+		return;
+	game_output_ = target;
+	if (game_output_changed)
+		game_output_changed();
 }
 
 void Display::add_toplevel(zwlr_foreign_toplevel_handle_v1 *handle) {
@@ -254,10 +284,22 @@ void Display::add_toplevel(zwlr_foreign_toplevel_handle_v1 *handle) {
 				auto *toplevel = static_cast<ForeignToplevel *>(data);
 				toplevel->app_id = app_id ? app_id : "";
 			},
-		.output_enter = [](void *, zwlr_foreign_toplevel_handle_v1 *,
-						   wl_output *) {},
-		.output_leave = [](void *, zwlr_foreign_toplevel_handle_v1 *,
-						   wl_output *) {},
+		.output_enter =
+			[](void *data, zwlr_foreign_toplevel_handle_v1 *,
+			   wl_output *output) {
+				auto *toplevel = static_cast<ForeignToplevel *>(data);
+				if (std::find(toplevel->outputs.begin(),
+							  toplevel->outputs.end(),
+							  output) == toplevel->outputs.end()) {
+					toplevel->outputs.push_back(output);
+				}
+			},
+		.output_leave =
+			[](void *data, zwlr_foreign_toplevel_handle_v1 *,
+			   wl_output *output) {
+				auto *toplevel = static_cast<ForeignToplevel *>(data);
+				std::erase(toplevel->outputs, output);
+			},
 		.state =
 			[](void *data, zwlr_foreign_toplevel_handle_v1 *,
 			   wl_array *states) {
@@ -276,6 +318,7 @@ void Display::add_toplevel(zwlr_foreign_toplevel_handle_v1 *handle) {
 		.done =
 			[](void *data, zwlr_foreign_toplevel_handle_v1 *) {
 				auto *toplevel = static_cast<ForeignToplevel *>(data);
+				toplevel->owner->update_game_output();
 				toplevel->owner->notify_focus_changed();
 			},
 		.closed =
@@ -302,6 +345,7 @@ void Display::remove_toplevel(ForeignToplevel *toplevel) {
 	if ((*position)->handle)
 		zwlr_foreign_toplevel_handle_v1_destroy((*position)->handle);
 	toplevels_.erase(position);
+	update_game_output();
 	notify_focus_changed();
 }
 
@@ -315,6 +359,7 @@ void Display::clear_toplevels() {
 			zwlr_foreign_toplevel_handle_v1_destroy(toplevel->handle);
 	}
 	toplevels_.clear();
+	update_game_output();
 	notify_focus_changed();
 }
 

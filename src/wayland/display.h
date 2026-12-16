@@ -47,10 +47,12 @@ class Display {
 	int default_screen_width() const;
 	int default_screen_height() const;
 
+	wl_output *game_output() const { return game_output_; }
 	bool game_focused() const;
 
 	std::function<void()> output_changed;
 	std::function<void()> focus_changed;
+	std::function<void()> game_output_changed;
 	void notify_output_changed();
 
   private:
@@ -59,6 +61,7 @@ class Display {
 		zwlr_foreign_toplevel_handle_v1 *handle = nullptr;
 		std::string title;
 		std::string app_id;
+		std::vector<wl_output *> outputs;
 		bool activated = false;
 	};
 
@@ -71,6 +74,8 @@ class Display {
 	void add_toplevel(zwlr_foreign_toplevel_handle_v1 *handle);
 	void remove_toplevel(ForeignToplevel *toplevel);
 	void clear_toplevels();
+	static bool is_game_toplevel(const ForeignToplevel &toplevel);
+	void update_game_output();
 	void notify_focus_changed();
 
 	wl_display *display_ = nullptr;
@@ -81,6 +86,7 @@ class Display {
 	zwlr_foreign_toplevel_manager_v1 *toplevel_manager_ = nullptr;
 	std::vector<Output *> outputs_;
 	std::vector<std::unique_ptr<ForeignToplevel>> toplevels_;
+	wl_output *game_output_ = nullptr;
 	bool last_game_focused_ = true;
 };
 

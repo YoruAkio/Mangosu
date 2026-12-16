@@ -90,6 +90,8 @@ sudo apt install meson ninja-build pkg-config g++ \
     Electron runtime.
   - Click-through overlay surfaces that work with normal screen capture.
   - Honors the output scale for HiDPI displays.
+  - Follows the osu! window across monitors, automatically using the output
+    that contains the game.
 
 - **Live tosu integration**:
   - Reads the tosu v2 WebSocket API (`/websocket/v2`) and reconnects
