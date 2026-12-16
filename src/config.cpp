@@ -18,7 +18,7 @@
 #include <utility>
 
 #ifndef MANGOSU_VERSION
-#define MANGOSU_VERSION "0.3.0"
+#define MANGOSU_VERSION "0.4.0"
 #endif
 
 namespace mangosu {
