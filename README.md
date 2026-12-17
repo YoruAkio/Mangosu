@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/mangosu.png" alt="Mangosu logo" width="180" />
+
 # Mangosu
 
 <strong>Native Wayland overlay for <em>osu!</em> with live tosu stats, pp, and now playing info.</strong>
