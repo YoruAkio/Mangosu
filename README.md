@@ -17,6 +17,7 @@
   </p>
 
   <p>
+    <a href="#preview">Preview</a> •
     <a href="#installation">Installation</a> •
     <a href="#key-features">Key Features</a> •
     <a href="#usage">Usage</a> •
@@ -27,6 +28,23 @@
   </p>
 
 </div>
+
+---
+
+## Preview
+
+<p align="center">
+  <a href="assets/preview/mangosu.png">
+    <img src="assets/preview/mangosu.png" alt="Mangosu overlay screenshot" width="48%" />
+  </a>
+  <a href="https://youtu.be/FL_kbOieqVU">
+    <img src="https://img.youtube.com/vi/FL_kbOieqVU/maxresdefault.jpg" alt="Mangosu demo video on YouTube" width="48%" />
+  </a>
+</p>
+
+<p align="center">
+  <sub>Screenshot &nbsp;·&nbsp; <a href="https://youtu.be/FL_kbOieqVU">▶ Watch the demo on YouTube</a> (click the thumbnail)</sub>
+</p>
 
 ---
 
