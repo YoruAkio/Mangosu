@@ -1,2 +1,16 @@
 option('wayland', type: 'feature', value: 'auto', description: 'Build the Wayland backend')
 option('x11', type: 'feature', value: 'auto', description: 'Build the X11 backend')
+
+option(
+	'gl_hook',
+	type: 'boolean',
+	value: true,
+	description: 'Build the OpenGL LD_PRELOAD hook library',
+)
+
+option(
+	'daemon',
+	type: 'boolean',
+	value: true,
+	description: 'Build the mangosu daemon executable',
+)

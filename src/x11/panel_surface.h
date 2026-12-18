@@ -43,6 +43,7 @@ class PanelSurface : public platform::PanelSurface {
 	std::unique_ptr<platform::CairoBuffer> buffer_;
 
 	bool closed_ = false;
+	bool mapped_ = true;
 	int current_left_ = 0;
 	int current_top_ = 0;
 	uint32_t current_width_ = 0;

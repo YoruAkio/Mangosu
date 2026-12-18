@@ -1,5 +1,7 @@
 #include "app.h"
+#include "ipc/shm_writer.h"
 #include "platform/display.h"
+#include "shm/display.h"
 #ifdef MANGOSU_HAS_WAYLAND
 #include "wayland/display.h"
 #endif
@@ -46,6 +48,10 @@ Application::~Application() {
 	tosu_.reset();
 	if (display_)
 		display_->destroy();
+	shm_display_ = nullptr;
+	if (shm_writer_)
+		shm_writer_->clear();
+	shm_writer_.reset();
 }
 
 int Application::run() {
@@ -60,6 +66,13 @@ int Application::run() {
 }
 
 bool Application::create_display(std::string &error) {
+	if (config_.mode == "hook") {
+		auto shm = std::make_unique<shm::Display>();
+		shm_display_ = shm.get();
+		display_ = std::move(shm);
+		return true;
+	}
+
 	const std::string &backend = config_.backend;
 	const char *wayland = std::getenv("WAYLAND_DISPLAY");
 	const char *x11 = std::getenv("DISPLAY");
@@ -129,6 +142,15 @@ bool Application::initialize() {
 		std::fprintf(stderr, "mangosu: %s\n", error.c_str());
 		return false;
 	}
+	if (config_.mode == "hook") {
+		shm_writer_ = std::make_unique<ipc::ShmWriter>();
+		if (!shm_writer_->open(error)) {
+			std::fprintf(stderr, "mangosu: %s\n", error.c_str());
+			return false;
+		}
+		std::fprintf(stderr, "mangosu: hook mode enabled (shared memory %s)\n",
+					 MANGOSU_SHM_NAME);
+	}
 
 	now_playing_ = std::make_unique<NowPlayingPanel>(
 		*display_, theme_, config_.margin, config_.now_playing.x,
@@ -176,6 +198,26 @@ void Application::apply_state(const GameState &state) {
 	mods_->set_state(display);
 }
 
+void Application::publish_shm() {
+	if (!shm_writer_ || !shm_display_)
+		return;
+	std::vector<ipc::PanelPixels> panels;
+	for (const auto &snapshot : shm_display_->snapshots()) {
+		ipc::PanelPixels panel;
+		panel.visible = snapshot.visible;
+		panel.x = snapshot.x;
+		panel.y = snapshot.y;
+		panel.width = snapshot.width;
+		panel.height = snapshot.height;
+		panel.stride = snapshot.stride;
+		panel.data = snapshot.data;
+		panels.push_back(panel);
+	}
+	shm_writer_->publish(panels,
+						 static_cast<uint32_t>(shm_display_->screen_width()),
+						 static_cast<uint32_t>(shm_display_->screen_height()));
+}
+
 void Application::render_panels() {
 	if (now_playing_->dirty())
 		now_playing_->render();
@@ -190,6 +232,7 @@ void Application::render_panels() {
 		stats_->mark_dirty();
 	if (mods_->animating())
 		mods_->mark_dirty();
+	publish_shm();
 }
 
 bool Application::rebuild_panels() {
@@ -273,8 +316,12 @@ void Application::event_loop() {
 
 		struct pollfd descriptors[2];
 		int count = 0;
-		descriptors[count++] = {
-			.fd = display_->fd(), .events = POLLIN, .revents = 0};
+		int display_index = -1;
+		if (display_->fd() >= 0) {
+			display_index = count;
+			descriptors[count++] = {
+				.fd = display_->fd(), .events = POLLIN, .revents = 0};
+		}
 		int socket_fd = tosu_->fd();
 		if (socket_fd >= 0) {
 			descriptors[count++] = {
@@ -306,7 +353,8 @@ void Application::event_loop() {
 			break;
 		}
 
-		if (descriptors[0].revents & (POLLHUP | POLLERR))
+		if (display_index >= 0 &&
+			descriptors[display_index].revents & (POLLHUP | POLLERR))
 			break;
 
 		if (tosu_->update()) {
@@ -318,14 +366,18 @@ void Application::event_loop() {
 			}
 		}
 
-		if (descriptors[0].revents & POLLIN) {
-			if (!display_->dispatch())
-				break;
-		} else {
+		if (display_->fd() >= 0) {
+			if (descriptors[0].revents & POLLIN) {
+				if (!display_->dispatch())
+					break;
+			} else {
+				display_->dispatch_pending();
+			}
+			display_->tick();
 			display_->dispatch_pending();
+		} else {
+			display_->tick();
 		}
-		display_->tick();
-		display_->dispatch_pending();
 
 		now = Clock::now();
 		if (any_dirty() && now - last_render >= frame_interval()) {

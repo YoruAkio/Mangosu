@@ -57,6 +57,17 @@ class Display : public platform::Display {
 	int default_screen_width() const;
 	int default_screen_height() const;
 
+	struct GameWindow {
+		int x = 0;
+		int y = 0;
+		int width = 0;
+		int height = 0;
+		bool present = false;
+		bool active = false;
+	};
+
+	GameWindow game_window() const { return game_window_; }
+
 	void register_window(Window window, std::function<void()> on_expose);
 	void unregister_window(Window window);
 
@@ -89,6 +100,8 @@ class Display : public platform::Display {
 	const Monitor *monitor_for_window(int x, int y, int width,
 									  int height) const;
 	void handle_property_notify(const XPropertyEvent &event);
+	void set_tracked_window(Window window);
+	bool window_minimized(Window window) const;
 
 	::Display *display_ = nullptr;
 	Window root_ = None;
@@ -112,6 +125,8 @@ class Display : public platform::Display {
 	bool has_game_monitor_ = false;
 	bool last_game_focused_ = true;
 	bool have_toplevel_info_ = false;
+	GameWindow game_window_{};
+	Window tracked_window_ = None;
 	int randr_event_base_ = 0;
 	int randr_error_base_ = 0;
 	bool has_randr_ = false;

@@ -387,22 +387,27 @@ bool Display::is_game_client(const Client &client) const {
 	std::string instance = lowercase(client.instance);
 	std::string title = lowercase(client.title);
 
+	// ignore our own overlay windows
+	if (app_id == "mangosu" || instance == "mangosu")
+		return false;
+
 	// mirror the wayland heuristics: osu window, gamescope window hosting
 	// osu, wine window with osu in title, or plain title match
 	if (app_id.rfind("osu", 0) == 0 || instance.rfind("osu", 0) == 0)
+		return true;
+	if (title.find("osu!") != std::string::npos ||
+		title.find("osu!lazer") != std::string::npos)
 		return true;
 	if (app_id == "gamescope" || instance == "gamescope" ||
 		app_id.find("wine") != std::string::npos ||
 		instance.find("wine") != std::string::npos)
 		return title.find("osu") != std::string::npos;
-	if (app_id.empty() && instance.empty())
-		return title.find("osu!") != std::string::npos;
 	return false;
 }
 
 bool Display::game_focused() const {
 	// no toplevel data means we cannot tell, so keep the overlay visible
-	if (!have_toplevel_info_ || clients_.empty())
+	if (!have_toplevel_info_)
 		return true;
 
 	bool found = false;
@@ -413,13 +418,69 @@ bool Display::game_focused() const {
 		if (client.active)
 			return true;
 	}
-	return !found;
+	// strict when we can enumerate windows: hide if osu is not active/found
+	if (found)
+		return false;
+	return !clients_.empty() ? false : true;
+}
+
+void Display::set_tracked_window(Window window) {
+	if (tracked_window_ == window)
+		return;
+	if (display_ && tracked_window_ != None)
+		XSelectInput(display_, tracked_window_, NoEventMask);
+	tracked_window_ = window;
+	if (display_ && tracked_window_ != None)
+		XSelectInput(display_, tracked_window_,
+					 StructureNotifyMask | PropertyChangeMask);
+}
+
+bool Display::window_minimized(Window window) const {
+	if (!display_ || window == None)
+		return false;
+	Atom type = None;
+	int format = 0;
+	unsigned long count = 0;
+	unsigned long after = 0;
+	unsigned char *data = nullptr;
+	Atom net_wm_state = XInternAtom(display_, "_NET_WM_STATE", False);
+	Atom hidden = XInternAtom(display_, "_NET_WM_STATE_HIDDEN", False);
+	if (XGetWindowProperty(display_, window, net_wm_state, 0, 64, False,
+						   XA_ATOM, &type, &format, &count, &after,
+						   &data) == Success &&
+		data && type == XA_ATOM && format == 32) {
+		auto *atoms = reinterpret_cast<Atom *>(data);
+		for (unsigned long i = 0; i < count; ++i) {
+			if (atoms[i] == hidden) {
+				XFree(data);
+				return true;
+			}
+		}
+		XFree(data);
+		return false;
+	}
+	if (data)
+		XFree(data);
+
+	// fallback: WM_STATE IconicState
+	Atom wm_state = XInternAtom(display_, "WM_STATE", False);
+	if (XGetWindowProperty(display_, window, wm_state, 0, 2, False, wm_state,
+						   &type, &format, &count, &after, &data) == Success &&
+		data && count >= 1) {
+		long state = *reinterpret_cast<long *>(data);
+		XFree(data);
+		return state == IconicState;
+	}
+	if (data)
+		XFree(data);
+	return false;
 }
 
 void Display::update_game_state() {
 	have_toplevel_info_ = refresh_clients();
 
 	const Monitor *target = nullptr;
+	const Client *chosen = nullptr;
 	bool found = false;
 	bool focused = false;
 	for (const Client &client : clients_) {
@@ -430,14 +491,34 @@ void Display::update_game_state() {
 			monitor_for_window(client.x, client.y, client.width, client.height);
 		if (client.active) {
 			target = monitor;
+			chosen = &client;
 			focused = true;
 			break;
 		}
-		if (!target)
+		if (!target) {
 			target = monitor;
+			chosen = &client;
+		}
 	}
 	if (!found)
-		focused = true;
+		focused = false;
+
+	GameWindow next_window{};
+	if (chosen) {
+		next_window.present = true;
+		next_window.active = chosen->active;
+		next_window.x = chosen->x;
+		next_window.y = chosen->y;
+		next_window.width = chosen->width;
+		next_window.height = chosen->height;
+		set_tracked_window(chosen->window);
+		if (window_minimized(chosen->window)) {
+			next_window.active = false;
+			focused = false;
+		}
+	} else {
+		set_tracked_window(None);
+	}
 
 	bool monitor_changed = false;
 	if (target) {
@@ -454,8 +535,18 @@ void Display::update_game_state() {
 		has_game_monitor_ = false;
 	}
 
+	bool window_changed = next_window.present != game_window_.present ||
+						  next_window.active != game_window_.active ||
+						  next_window.x != game_window_.x ||
+						  next_window.y != game_window_.y ||
+						  next_window.width != game_window_.width ||
+						  next_window.height != game_window_.height;
+	game_window_ = next_window;
+
 	if (monitor_changed && game_output_changed)
 		game_output_changed();
+	if (window_changed && output_changed)
+		output_changed();
 
 	if (focused != last_game_focused_) {
 		last_game_focused_ = focused;
@@ -506,6 +597,14 @@ void Display::dispatch_pending() {
 		case ConfigureNotify:
 			if (event.xconfigure.window == root_)
 				geometry_changed = true;
+			else if (event.xconfigure.window == tracked_window_)
+				update_game_state();
+			break;
+		case UnmapNotify:
+		case MapNotify:
+			if (event.xany.window == tracked_window_ ||
+				event.xany.window == root_)
+				update_game_state();
 			break;
 		case Expose:
 			if (event.xexpose.count == 0) {

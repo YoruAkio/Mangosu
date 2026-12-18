@@ -56,6 +56,7 @@ struct Config {
 	std::string font = "Allo";
 	std::string background = "#0B0C12E6";
 	std::string backend = "auto";
+	std::string mode = "window"; // window, hook
 	int margin = 24;
 	double ui_scale = 1.0;
 	AlwaysShowConfig always_show;
@@ -73,6 +74,7 @@ struct CliOverrides {
 	std::optional<std::string> font;
 	std::optional<std::string> background;
 	std::optional<std::string> backend;
+	std::optional<std::string> mode;
 	std::optional<int> margin;
 	std::optional<double> stats_y;
 	std::optional<double> ui_scale;

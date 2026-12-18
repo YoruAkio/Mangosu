@@ -185,6 +185,7 @@ mangosu -c ~/.config/mangosu/mangosu.toml
 | `-F, --font FAMILY` | overlay font family | `Allo` |
 | `-b, --background COLOR` | panel color as `#RRGGBB` or `#RRGGBBAA` | `#0B0C12E6` |
 | `-B, --backend NAME` | display backend: `auto`, `wayland`, or `x11` | `auto` |
+| `-M, --mode MODE` | overlay mode: `window` or `hook` (shared-memory GL hook) | `window` |
 | `-m, --margin PX` | minimum distance from the screen edges | `24` |
 | `-p, --position FRAC` | vertical centre of the stats panel, 0 to 1 | `0.87` |
 | `-s, --scale FACTOR` | multiplier applied to every font and panel size | `1.0` |
@@ -218,6 +219,8 @@ font = "Allo"
 background = "#0B0C12E6"
 # display backend: auto, wayland, or x11
 backend = "auto"
+# overlay mode: window (desktop overlay) or hook (in-game via LD_PRELOAD)
+mode = "window"
 margin = 24
 scale = 1.0
 
@@ -319,7 +322,29 @@ meson compile -C build
 # backend-specific builds
 meson setup build-x11-only -Dwayland=disabled -Dx11=enabled
 meson setup build-wayland-only -Dwayland=enabled -Dx11=disabled
+
+# 32-bit GL hook for osu!stable (Wine)
+meson setup build-hook32 --cross-file cross/i686-linux-gnu.txt -Ddaemon=false -Dgl_hook=true -Dwayland=disabled -Dx11=disabled
+meson compile -C build-hook32
 ```
+
+### In-game hook mode (experimental)
+
+Run the daemon in hook mode, then launch osu! with the matching `libmangosu_gl` hook preloaded:
+
+```bash
+# terminal 1 (tosu running)
+mangosu --mode hook
+
+# terminal 2 (pick the hook that matches your Wine/osu process arch)
+env LD_PRELOAD=/path/to/libmangosu_gl-x86_64.so osu-wine   # osu-winello/yawl WoW64 (64-bit wine-preloader)
+env LD_PRELOAD=/path/to/libmangosu_gl-i686.so   wine osu!.exe  # 32-bit Wine prefix (WINEARCH=win32)
+```
+
+The daemon renders panels and publishes them to POSIX shared memory (`/mangosu_overlay`).
+The hook intercepts `glXSwapBuffers` / `eglSwapBuffers` and draws the overlay inside the game frame.
+For osu!stable under Wine, preload the hook that matches the actual Wine process architecture (not just the prefix name).
+Set `MANGOSU_HOOK_TEST=1` to draw a small test square to confirm the hook is loaded.
 
 ### Format check
 

@@ -39,6 +39,18 @@ int main(int argc, char **argv) {
 			return 1;
 		}
 	}
+	if (overrides.mode) {
+		std::string requested = *overrides.mode;
+		for (char &character : requested)
+			character = static_cast<char>(
+				std::tolower(static_cast<unsigned char>(character)));
+		if (config.mode != requested) {
+			std::fprintf(stderr,
+						 "mangosu: unknown mode \"%s\" (use window or hook)\n",
+						 overrides.mode->c_str());
+			return 1;
+		}
+	}
 
 	mangosu::Application application(config, std::move(overrides),
 									 std::move(path));

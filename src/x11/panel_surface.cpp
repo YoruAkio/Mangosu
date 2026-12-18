@@ -184,12 +184,18 @@ int PanelSurface::scale() const {
 }
 
 int PanelSurface::screen_width() const {
+	const auto game = display_.game_window();
+	if (game.present && game.width > 0)
+		return game.width;
 	if (monitor_)
 		return monitor_->width > 0 ? monitor_->width : 1920;
 	return display_.default_screen_width();
 }
 
 int PanelSurface::screen_height() const {
+	const auto game = display_.game_window();
+	if (game.present && game.height > 0)
+		return game.height;
 	if (monitor_)
 		return monitor_->height > 0 ? monitor_->height : 1080;
 	return display_.default_screen_height();
@@ -204,8 +210,34 @@ bool PanelSurface::sync(uint32_t width, uint32_t height, int left, int top,
 	update_monitor();
 	int origin_x = monitor_ ? monitor_->x : 0;
 	int origin_y = monitor_ ? monitor_->y : 0;
+	int area_width = screen_width();
+	int area_height = screen_height();
+
+	const auto game = display_.game_window();
+	if (game.present && game.width > 0 && game.height > 0) {
+		origin_x = game.x;
+		origin_y = game.y;
+		area_width = game.width;
+		area_height = game.height;
+	}
+
 	int absolute_left = origin_x + left;
 	int absolute_top = origin_y + top;
+
+	// keep panel inside the target area when possible
+	int max_left = origin_x + std::max(area_width - static_cast<int>(width), 0);
+	int max_top =
+		origin_y + std::max(area_height - static_cast<int>(height), 0);
+	absolute_left = std::clamp(absolute_left, origin_x, max_left);
+	absolute_top = std::clamp(absolute_top, origin_y, max_top);
+
+	// strict in-window behavior: show only when the osu window is
+	// present/focused
+	bool visible_window = false;
+	if (game.present)
+		visible_window = display_.game_focused();
+	else
+		visible_window = false;
 
 	if (static_cast<uint32_t>(absolute_left) !=
 			static_cast<uint32_t>(current_left_) ||
@@ -230,7 +262,18 @@ bool PanelSurface::sync(uint32_t width, uint32_t height, int left, int top,
 		current_width_ = width;
 		current_height_ = height;
 	}
-	XRaiseWindow(display_.xdisplay(), window_);
+	if (visible_window) {
+		if (!mapped_) {
+			XMapWindow(display_.xdisplay(), window_);
+			mapped_ = true;
+		}
+		XRaiseWindow(display_.xdisplay(), window_);
+	} else {
+		if (mapped_) {
+			XUnmapWindow(display_.xdisplay(), window_);
+			mapped_ = false;
+		}
+	}
 
 	configured_width = width;
 	configured_height = height;

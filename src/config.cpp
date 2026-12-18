@@ -18,7 +18,7 @@
 #include <utility>
 
 #ifndef MANGOSU_VERSION
-#define MANGOSU_VERSION "0.4.0"
+#define MANGOSU_VERSION "0.5.0"
 #endif
 
 namespace mangosu {
@@ -32,6 +32,8 @@ font = "Allo"
 background = "#0B0C12E6"
 # display backend: auto, wayland, or x11
 backend = "auto"
+# overlay mode: window = normal desktop overlay, hook = publish frames to /mangosu_overlay for libmangosu_gl.so
+mode = "window"
 margin = 24
 scale = 1.0
 
@@ -88,6 +90,7 @@ void print_usage(FILE *stream) {
 		"#0B0C12E6)\n"
 		"  -B, --backend NAME   display backend: auto, wayland, or x11 "
 		"(default auto)\n"
+		"  -M, --mode MODE      overlay mode: window or hook (default window)\n"
 		"  -m, --margin PX      minimum distance from the screen edges "
 		"(default 24)\n"
 		"  -p, --position FRAC  vertical centre of the stats panel (default "
@@ -288,6 +291,7 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 		{"font", required_argument, nullptr, 'F'},
 		{"background", required_argument, nullptr, 'b'},
 		{"backend", required_argument, nullptr, 'B'},
+		{"mode", required_argument, nullptr, 'M'},
 		{"margin", required_argument, nullptr, 'm'},
 		{"position", required_argument, nullptr, 'p'},
 		{"scale", required_argument, nullptr, 's'},
@@ -297,7 +301,7 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 	};
 
 	int option;
-	while ((option = getopt_long(argc, argv, "hc:u:F:b:B:m:p:s:V", options,
+	while ((option = getopt_long(argc, argv, "hc:u:F:b:B:M:m:p:s:V", options,
 								 nullptr)) != -1) {
 		switch (option) {
 		case 'c':
@@ -314,6 +318,9 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 			break;
 		case 'B':
 			overrides.backend = optarg;
+			break;
+		case 'M':
+			overrides.mode = optarg;
 			break;
 		case 'm':
 			overrides.margin = std::atoi(optarg);
@@ -420,6 +427,10 @@ bool read_config_file(const std::string &path, Config &config,
 	loaded.font = table["font"].value_or(loaded.font);
 	loaded.background = table["background"].value_or(loaded.background);
 	loaded.backend = table["backend"].value_or(loaded.backend);
+	loaded.mode = table["mode"].value_or(loaded.mode);
+	if (const toml::table *overlay = table["overlay"].as_table()) {
+		loaded.mode = (*overlay)["mode"].value_or(loaded.mode);
+	}
 	loaded.margin =
 		static_cast<int>(table["margin"].value_or<int64_t>(loaded.margin));
 	loaded.ui_scale = table["scale"].value_or(loaded.ui_scale);
@@ -434,6 +445,18 @@ bool read_config_file(const std::string &path, Config &config,
 			return false;
 		}
 		loaded.backend = backend;
+	}
+
+	{
+		std::string mode = normalize_screen_name(loaded.mode);
+		if (mode.empty())
+			mode = "window";
+		if (mode != "window" && mode != "hook") {
+			error = "invalid mode in " + path + ": \"" + loaded.mode +
+					"\" (use window or hook)";
+			return false;
+		}
+		loaded.mode = mode;
 	}
 
 	const toml::node *visibility = table["always_show"].node();
@@ -509,6 +532,8 @@ void apply_cli_overrides(Config &config, const CliOverrides &overrides) {
 		config.background = *overrides.background;
 	if (overrides.backend)
 		config.backend = *overrides.backend;
+	if (overrides.mode)
+		config.mode = *overrides.mode;
 	if (overrides.margin)
 		config.margin = *overrides.margin;
 	if (overrides.stats_y)
@@ -531,6 +556,9 @@ void sanitize_config(Config &config) {
 	if (config.backend != "auto" && config.backend != "wayland" &&
 		config.backend != "x11")
 		config.backend = defaults.backend;
+	config.mode = normalize_screen_name(config.mode);
+	if (config.mode != "window" && config.mode != "hook")
+		config.mode = defaults.mode;
 	if (config.margin < 0)
 		config.margin = 0;
 	if (!std::isfinite(config.ui_scale) || config.ui_scale <= 0.0)

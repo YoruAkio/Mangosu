@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,86 +39,178 @@ jobs:
           fi
 
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "releasing $tag"
 
       - name: Create draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.resolve.outputs.tag }}
+          VERSION: ${{ steps.resolve.outputs.version }}
         run: |
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            cat > /tmp/release-notes.md <<EOF
+          ## Mangosu ${TAG}
+
+          ### Downloads
+          | File | Use this if... |
+          |---|---|
+          | \`mangosu-linux-x86_64.tar.gz\` | Desktop overlay (Wayland / X11 / XWayland). Includes \`mangosu\` binary + assets/docs. |
+          | \`libmangosu_gl-x86_64.so\` | In-game GL hook for **64-bit WoW64 Wine** (osu-winello / yawl-winello / most modern osu!stable Wine setups). |
+          | \`libmangosu_gl-i686.so\` | In-game GL hook for a **32-bit Wine prefix** (\`WINEARCH=win32\`). |
+          | \`SHA256SUMS\` | Checksums for all release files. |
+
+          ### Desktop overlay (Wayland/X11)
+          \`\`\`bash
+          tar -xzf mangosu-linux-x86_64.tar.gz
+          cd mangosu-linux-x86_64
+          ./mangosu
+          \`\`\`
+
+          ### In-game hook mode (experimental, osu!stable OpenGL path)
+          Run mangosu in hook mode, then preload the hook matching your Wine prefix arch:
+
+          **osu-winello / yawl-winello (WoW64, 64-bit wine-preloader):**
+          \`\`\`bash
+          ./mangosu --mode hook
+          env LD_PRELOAD=/path/to/libmangosu_gl-x86_64.so osu-wine
+          \`\`\`
+
+          **32-bit Wine prefix (\`WINEARCH=win32\`):**
+          \`\`\`bash
+          ./mangosu --mode hook
+          env LD_PRELOAD=/path/to/libmangosu_gl-i686.so wine osu!.exe
+          \`\`\`
+
+          Notes:
+          - Requires tosu running (\`ws://127.0.0.1:24050\` by default).
+          - Hook mode supports the OpenGL swap path (\`glXSwapBuffers\`/\`eglSwapBuffers\`). DXVK/Vulkan is not hooked.
+          - Set \`MANGOSU_HOOK_TEST=1\` to draw a small test square and confirm the hook is loaded.
+          - X11 desktop overlay requires a compositor for transparent corners.
+          EOF
             gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --draft \
-              --title "Mangosu $TAG" \
-              --generate-notes
+              --title "Mangosu ${TAG}" \
+              --notes-file /tmp/release-notes.md \
+              --draft
           fi
 
-  build:
+  build-linux-x86_64:
     needs: draft-release
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          sudo apt-get install -y \
             meson \
             ninja-build \
             pkg-config \
-            g++ \
+            libgl-dev \
             libwayland-dev \
-            libwayland-bin \
+            wayland-protocols \
             libcairo2-dev \
-            libpango1.0-dev \
             libfontconfig1-dev \
+            libpango1.0-dev \
             libx11-dev \
             libxext-dev \
-            libxrandr-dev \
             libxfixes-dev \
-            libxrender-dev
+            libxrandr-dev \
+            libxrender-dev \
+            libxcursor-dev
 
-      - name: Build
+      - name: Build daemon + 64-bit hook
         run: |
-          meson setup build-release --buildtype=release --strip
-          meson compile -C build-release
+          meson setup build --buildtype=release -Dwayland=enabled -Dx11=enabled -Ddaemon=true -Dgl_hook=true
+          meson compile -C build
 
-      - name: Package
+      - name: Package x86_64 assets
         run: |
-          stable="mangosu-linux-x86_64"
-          root="dist/$stable"
+          pkg="mangosu-linux-x86_64"
+          mkdir -p "dist/$pkg"
+          install -Dm755 build/mangosu "dist/$pkg/mangosu"
+          cp -r assets "dist/$pkg/"
+          cp README.md LICENSE "dist/$pkg/"
+          cp -r docs "dist/$pkg/docs"
+          tar -C dist -czf "dist/${pkg}.tar.gz" "$pkg"
+          cp build/libmangosu_gl.so dist/libmangosu_gl-x86_64.so
+          (cd dist && sha256sum "${pkg}.tar.gz" libmangosu_gl-x86_64.so > SHA256SUMS.x86_64)
 
-          mkdir -p "$root/assets"
-          cp build-release/mangosu "$root/mangosu"
-          cp -r assets/fonts "$root/assets/fonts"
-          cp -r docs "$root/docs"
-          cp README.md LICENSE "$root/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mangosu-linux-x86_64
+          path: |
+            dist/mangosu-linux-x86_64.tar.gz
+            dist/libmangosu_gl-x86_64.so
+            dist/SHA256SUMS.x86_64
 
-          tar -C dist -czf "dist/$stable.tar.gz" "$stable"
-          (
-            cd dist
-            sha256sum "$stable.tar.gz" > SHA256SUMS
-          )
-
-      - name: Upload release assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ needs.draft-release.outputs.tag }}
-        run: |
-          gh release upload "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber \
-            dist/mangosu-linux-x86_64.tar.gz \
-            dist/SHA256SUMS
-
-  publish:
-    needs: [draft-release, build]
+  build-linux-i686-hook:
+    needs: draft-release
     runs-on: ubuntu-24.04
     steps:
-      - name: Publish release
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install 32-bit build dependencies
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y \
+            meson \
+            ninja-build \
+            pkg-config \
+            gcc-multilib \
+            g++-multilib \
+            libgl-dev:i386
+
+      - name: Build 32-bit hook
+        env:
+          PKG_CONFIG_LIBDIR: /usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig
+          PKG_CONFIG_PATH: /usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig
+        run: |
+          meson setup build-hook32 --cross-file cross/i686-linux-gnu.txt \
+            -Ddaemon=false -Dgl_hook=true -Dwayland=disabled -Dx11=disabled
+          meson compile -C build-hook32
+
+      - name: Package i686 hook
+        run: |
+          mkdir -p dist
+          cp build-hook32/libmangosu_gl.so dist/libmangosu_gl-i686.so
+          (cd dist && sha256sum libmangosu_gl-i686.so > SHA256SUMS.i686)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mangosu-hook-linux-i686
+          path: |
+            dist/libmangosu_gl-i686.so
+            dist/SHA256SUMS.i686
+
+  publish:
+    needs: [draft-release, build-linux-x86_64, build-linux-i686-hook]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+
+      - name: Collect release files
+        run: |
+          mkdir -p release
+          find dist -type f \( -name '*.tar.gz' -o -name '*.so' -o -name 'SHA256SUMS.*' \) -exec cp {} release/ \;
+          cd release
+          sha256sum mangosu-linux-x86_64.tar.gz libmangosu_gl-x86_64.so libmangosu_gl-i686.so > SHA256SUMS
+          rm -f SHA256SUMS.x86_64 SHA256SUMS.i686
+          ls -la
+
+      - name: Publish release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.draft-release.outputs.tag }}
-        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+        run: |
+          gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

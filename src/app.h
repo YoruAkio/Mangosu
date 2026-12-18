@@ -11,6 +11,13 @@
 #include <memory>
 #include <string>
 
+namespace mangosu::ipc {
+class ShmWriter;
+}
+namespace mangosu::shm {
+class Display;
+}
+
 namespace mangosu {
 
 class Application {
@@ -28,6 +35,7 @@ class Application {
 	void check_config_reload();
 	bool rebuild_panels();
 	bool create_display(std::string &error);
+	void publish_shm();
 
 	Config config_;
 	CliOverrides overrides_;
@@ -39,6 +47,8 @@ class Application {
 	std::unique_ptr<StatsPanel> stats_;
 	std::unique_ptr<ModsPanel> mods_;
 	std::unique_ptr<tosu::Client> tosu_;
+	std::unique_ptr<ipc::ShmWriter> shm_writer_;
+	shm::Display *shm_display_ = nullptr;
 	GameState state_;
 	bool has_state_ = false;
 };

@@ -91,6 +91,7 @@ slider_break = false
 | `font` | string | `Allo` | Font family for all overlay text. |
 | `background` | string | `#0B0C12E6` | Stats panel color as `#RRGGBB` or `#RRGGBBAA`. |
 | `backend` | string | `"auto"` | Display backend: `auto`, `wayland`, or `x11`. |
+| `mode` | string | `"window"` | Overlay mode: `window` (desktop overlay windows) or `hook` (publish frames to shared memory for `libmangosu_gl.so`). |
 | `margin` | integer | `24` | Minimum distance in pixels between a panel and the screen edge. |
 | `scale` | number | `1.0` | Multiplier applied to every font and panel size. |
 | `always_show` | boolean, string, or array | `"playing, result"` | Screens where the overlay is visible. `false` = gameplay only, `true` = all. |
