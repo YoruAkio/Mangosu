@@ -138,20 +138,19 @@ jobs:
 
       - name: Build
         run: |
-          meson setup build-release --buildtype=release --strip
+          meson setup build-release --buildtype=release --strip -Dwin32=enabled
           meson compile -C build-release
 
       - name: Package
         run: |
           set -euo pipefail
-          stable="mangosu-windows-x86_64"
-          root="dist/$stable"
+          pkg="mangosu-windows-x86_64"
+          root="dist/$pkg"
 
-          mkdir -p "$root/assets"
+          mkdir -p "$root"
           cp build-release/mangosu.exe "$root/mangosu.exe"
-          cp -r assets/fonts "$root/assets/fonts"
-          cp -r assets/mods "$root/assets/mods"
-          cp -r docs "$root/docs"
+          cp -r assets "$root/"
+          cp -r docs "$root/"
           cp README.md LICENSE "$root/"
 
           # optional hook dll (built only when win32_hook is enabled)
@@ -162,15 +161,18 @@ jobs:
             cp build-release/mangosu_hook_x86.dll "$root/mangosu_hook_x86.dll"
           fi
 
-          # bundle runtime dlls needed by the ucrt64 build
-          ldd "$root/mangosu.exe" | awk '/\/ucrt64\/bin\// {print $3}' | sort -u > /tmp/dlls.txt
+          # bundle runtime dlls needed by the UCRT64 build so the zip is runnable as-is
+          ldd "$root/mangosu.exe" | awk '{print $3}' | grep -E '(ucrt64|mingw64)/bin/' | sort -u > /tmp/dlls.txt || true
+          if [ ! -s /tmp/dlls.txt ]; then
+            echo "warning: no runtime DLLs detected by ldd"
+          fi
           while IFS= read -r dll; do
             [ -n "$dll" ] && cp "$dll" "$root/"
           done < /tmp/dlls.txt
 
           mkdir -p dist
-          (cd dist && zip -r "$stable.zip" "$stable")
-          (cd dist && sha256sum "$stable.zip" > SHA256SUMS-windows)
+          (cd dist && zip -r "$pkg.zip" "$pkg")
+          (cd dist && sha256sum "$pkg.zip" > SHA256SUMS-windows)
 
       - name: Upload release assets
         shell: bash
