@@ -11,10 +11,13 @@ namespace {
 using PresentFn = HRESULT(WINAPI *)(IDirect3DDevice9 *, const RECT *,
 									const RECT *, HWND, const RGNDATA *);
 using EndSceneFn = HRESULT(WINAPI *)(IDirect3DDevice9 *);
+using ResetFn = HRESULT(WINAPI *)(IDirect3DDevice9 *, D3DPRESENT_PARAMETERS *);
 
 PresentFn original_present = nullptr;
 EndSceneFn original_end_scene = nullptr;
+ResetFn original_reset = nullptr;
 OverlayRenderer renderer;
+bool rendered_this_frame = false;
 
 void render(IDirect3DDevice9 *device) {
 	if (!device)
@@ -31,20 +34,36 @@ void render(IDirect3DDevice9 *device) {
 	renderer.render_d3d9(device, desc.Width, desc.Height);
 }
 
+HRESULT WINAPI end_scene_hook(IDirect3DDevice9 *device) {
+	render(device);
+	rendered_this_frame = true;
+	return original_end_scene ? original_end_scene(device) : D3D_OK;
+}
+
 HRESULT WINAPI present_hook(IDirect3DDevice9 *device, const RECT *src,
 							const RECT *dst, HWND wnd, const RGNDATA *dirty) {
-	render(device);
+	if (!rendered_this_frame && device) {
+		if (SUCCEEDED(device->BeginScene())) {
+			render(device);
+			device->EndScene();
+		}
+	}
+	rendered_this_frame = false;
 	return original_present ? original_present(device, src, dst, wnd, dirty)
 							: D3D_OK;
 }
 
-HRESULT WINAPI end_scene_hook(IDirect3DDevice9 *device) {
-	// some apps call Present but endscene is a safe fallback point
-	// avoid double-draw by relying on renderer's sequence/upload checks
-	return original_end_scene ? original_end_scene(device) : D3D_OK;
+HRESULT WINAPI reset_hook(IDirect3DDevice9 *device,
+						  D3DPRESENT_PARAMETERS *params) {
+	renderer.on_d3d9_reset();
+	const HRESULT hr =
+		original_reset ? original_reset(device, params) : D3D_OK;
+	if (SUCCEEDED(hr))
+		renderer.on_d3d9_reset_success();
+	return hr;
 }
 
-void *find_present_target(void **end_scene_out) {
+void *find_present_target(void **end_scene_out, void **reset_out) {
 	HMODULE d3d9 = GetModuleHandleW(L"d3d9.dll");
 	if (!d3d9)
 		d3d9 = LoadLibraryW(L"d3d9.dll");
@@ -86,6 +105,8 @@ void *find_present_target(void **end_scene_out) {
 	void *present = vtable[17];
 	if (end_scene_out)
 		*end_scene_out = vtable[42];
+	if (reset_out)
+		*reset_out = vtable[16];
 	device->Release();
 	d3d->Release();
 	return present;
@@ -95,7 +116,8 @@ void *find_present_target(void **end_scene_out) {
 
 bool install_d3d9_hook() {
 	void *end_scene_target = nullptr;
-	void *target = find_present_target(&end_scene_target);
+	void *reset_target = nullptr;
+	void *target = find_present_target(&end_scene_target, &reset_target);
 	if (!target)
 		return false;
 	if (MH_CreateHook(target, reinterpret_cast<void *>(&present_hook),
@@ -109,6 +131,11 @@ bool install_d3d9_hook() {
 				end_scene_target, reinterpret_cast<void *>(&end_scene_hook),
 				reinterpret_cast<void **>(&original_end_scene)) == MH_OK)
 			MH_EnableHook(end_scene_target);
+	}
+	if (reset_target) {
+		if (MH_CreateHook(reset_target, reinterpret_cast<void *>(&reset_hook),
+						  reinterpret_cast<void **>(&original_reset)) == MH_OK)
+			MH_EnableHook(reset_target);
 	}
 	return true;
 }
