@@ -1,13 +1,16 @@
 #include "ipc/shm_writer.h"
 #include <algorithm>
 #include <atomic>
-#include <cerrno>
 #include <cstdio>
 #include <cstring>
+
+#ifndef _WIN32
+#include <cerrno>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 namespace mangosu::ipc {
 namespace {
@@ -25,6 +28,10 @@ ShmWriter::~ShmWriter() { close(); }
 bool ShmWriter::open(std::string &error) {
 	close();
 
+#ifdef _WIN32
+	error = "hook mode shared memory publisher is not supported on Windows (use backend=win32_hook)";
+	return false;
+#else
 	fd_ = ::shm_open(MANGOSU_SHM_NAME, O_CREAT | O_RDWR, 0666);
 	if (fd_ < 0) {
 		error = std::string("unable to open shared memory ") +
@@ -62,6 +69,7 @@ bool ShmWriter::open(std::string &error) {
 	header_->screen_height = 0;
 	sequence_ = 0;
 	return true;
+#endif
 }
 
 void ShmWriter::close() {
@@ -71,6 +79,7 @@ void ShmWriter::close() {
 		header_->sequence = sequence_ + 1;
 		std::atomic_thread_fence(std::memory_order_release);
 	}
+#ifndef _WIN32
 	if (mapping_) {
 		::munmap(mapping_, size_);
 		mapping_ = nullptr;
@@ -83,6 +92,11 @@ void ShmWriter::close() {
 		::shm_unlink(MANGOSU_SHM_NAME);
 		owner_ = false;
 	}
+#else
+	mapping_ = nullptr;
+	fd_ = -1;
+	owner_ = false;
+#endif
 	header_ = nullptr;
 	size_ = 0;
 }
