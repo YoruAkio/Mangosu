@@ -77,7 +77,7 @@ typedef struct _HOOK_ENTRY
 // Suspended threads for Freeze()/Unfreeze().
 typedef struct _FROZEN_THREADS
 {
-    LPDWORD pItems;         // Data heap
+    HANDLE *pItems;         // Data heap
     UINT    capacity;       // Size of allocated data heap, items
     UINT    size;           // Actual number of data items
 } FROZEN_THREADS, *PFROZEN_THREADS;
@@ -278,32 +278,38 @@ static BOOL EnumerateThreads(PFROZEN_THREADS pThreads)
                     && te.th32OwnerProcessID == GetCurrentProcessId()
                     && te.th32ThreadID != GetCurrentThreadId())
                 {
-                    if (pThreads->pItems == NULL)
+                    HANDLE hThread = OpenThread(THREAD_ACCESS, FALSE, te.th32ThreadID);
+                    if (hThread != NULL)
                     {
-                        pThreads->capacity = INITIAL_THREAD_CAPACITY;
-                        pThreads->pItems
-                            = (LPDWORD)HeapAlloc(g_hHeap, 0, pThreads->capacity * sizeof(DWORD));
                         if (pThreads->pItems == NULL)
                         {
-                            succeeded = FALSE;
-                            break;
+                            pThreads->capacity = INITIAL_THREAD_CAPACITY;
+                            pThreads->pItems
+                                = (HANDLE *)HeapAlloc(g_hHeap, 0, pThreads->capacity * sizeof(HANDLE));
+                            if (pThreads->pItems == NULL)
+                            {
+                                CloseHandle(hThread);
+                                succeeded = FALSE;
+                                break;
+                            }
                         }
-                    }
-                    else if (pThreads->size >= pThreads->capacity)
-                    {
-                        LPDWORD p;
-                        pThreads->capacity *= 2;
-                        p = (LPDWORD)HeapReAlloc(
-                            g_hHeap, 0, pThreads->pItems, pThreads->capacity * sizeof(DWORD));
-                        if (p == NULL)
+                        else if (pThreads->size >= pThreads->capacity)
                         {
-                            succeeded = FALSE;
-                            break;
-                        }
+                            HANDLE *p;
+                            pThreads->capacity *= 2;
+                            p = (HANDLE *)HeapReAlloc(
+                                g_hHeap, 0, pThreads->pItems, pThreads->capacity * sizeof(HANDLE));
+                            if (p == NULL)
+                            {
+                                CloseHandle(hThread);
+                                succeeded = FALSE;
+                                break;
+                            }
 
-                        pThreads->pItems = p;
+                            pThreads->pItems = p;
+                        }
+                        pThreads->pItems[pThreads->size++] = hThread;
                     }
-                    pThreads->pItems[pThreads->size++] = te.th32ThreadID;
                 }
 
                 te.dwSize = sizeof(THREADENTRY32);
@@ -314,8 +320,12 @@ static BOOL EnumerateThreads(PFROZEN_THREADS pThreads)
 
             if (!succeeded && pThreads->pItems != NULL)
             {
+                UINT i;
+                for (i = 0; i < pThreads->size; ++i)
+                    CloseHandle(pThreads->pItems[i]);
                 HeapFree(g_hHeap, 0, pThreads->pItems);
                 pThreads->pItems = NULL;
+                pThreads->size = 0;
             }
         }
         CloseHandle(hSnapshot);
@@ -341,23 +351,16 @@ static MH_STATUS Freeze(PFROZEN_THREADS pThreads, UINT pos, UINT action)
         UINT i;
         for (i = 0; i < pThreads->size; ++i)
         {
-            HANDLE hThread = OpenThread(THREAD_ACCESS, FALSE, pThreads->pItems[i]);
-            BOOL suspended = FALSE;
-            if (hThread != NULL)
+            HANDLE hThread = pThreads->pItems[i];
+            DWORD result = SuspendThread(hThread);
+            if (result != 0xFFFFFFFF)
             {
-                DWORD result = SuspendThread(hThread);
-                if (result != 0xFFFFFFFF)
-                {
-                    suspended = TRUE;
-                    ProcessThreadIPs(hThread, pos, action);
-                }
-                CloseHandle(hThread);
+                ProcessThreadIPs(hThread, pos, action);
             }
-
-            if (!suspended)
+            else
             {
-                // Mark thread as not suspended, so it's not resumed later on.
-                pThreads->pItems[i] = 0;
+                CloseHandle(hThread);
+                pThreads->pItems[i] = NULL;
             }
         }
     }
@@ -373,15 +376,11 @@ static VOID Unfreeze(PFROZEN_THREADS pThreads)
         UINT i;
         for (i = 0; i < pThreads->size; ++i)
         {
-            DWORD threadId = pThreads->pItems[i];
-            if (threadId != 0)
+            HANDLE hThread = pThreads->pItems[i];
+            if (hThread != NULL)
             {
-                HANDLE hThread = OpenThread(THREAD_ACCESS, FALSE, threadId);
-                if (hThread != NULL)
-                {
-                    ResumeThread(hThread);
-                    CloseHandle(hThread);
-                }
+                ResumeThread(hThread);
+                CloseHandle(hThread);
             }
         }
 
