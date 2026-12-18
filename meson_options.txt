@@ -1,5 +1,7 @@
 option('wayland', type: 'feature', value: 'auto', description: 'Build the Wayland backend')
 option('x11', type: 'feature', value: 'auto', description: 'Build the X11 backend')
+option('win32', type: 'feature', value: 'auto', description: 'Build the Win32 backend (Windows only)')
+option('win32_hook', type: 'feature', value: 'disabled', description: 'Build experimental in-game Win32 hook DLL (Windows only)')
 
 option(
 	'gl_hook',

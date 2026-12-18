@@ -8,16 +8,35 @@
 #ifdef MANGOSU_HAS_X11
 #include "x11/display.h"
 #endif
+#ifdef MANGOSU_HAS_WIN32
+#include "win32/display.h"
+#endif
+#ifdef MANGOSU_HAS_WIN32_HOOK
+#include "win32/hook_display.h"
+#endif
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 #include "render/fonts.h"
 #include <algorithm>
-#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <poll.h>
+#include <thread>
 #include <utility>
+
+#ifndef _WIN32
+#include <cerrno>
+#include <poll.h>
+#endif
 
 namespace mangosu {
 namespace {
@@ -37,6 +56,9 @@ Application::Application(Config config, CliOverrides overrides,
 	  tosu_(std::make_unique<tosu::Client>(config_.url)) {}
 
 Application::~Application() {
+#ifdef _WIN32
+	stop_tosu_thread();
+#endif
 	if (display_) {
 		display_->focus_changed = nullptr;
 		display_->game_output_changed = nullptr;
@@ -61,7 +83,13 @@ int Application::run() {
 	if (!initialize())
 		return 1;
 
+#ifdef _WIN32
+	start_tosu_thread();
+#endif
 	event_loop();
+#ifdef _WIN32
+	stop_tosu_thread();
+#endif
 	return 0;
 }
 
@@ -91,6 +119,20 @@ bool Application::create_display(std::string &error) {
 		return nullptr;
 #endif
 	};
+	auto make_win32 = [&]() -> std::unique_ptr<platform::Display> {
+#ifdef MANGOSU_HAS_WIN32
+		return std::make_unique<win32::Display>();
+#else
+		return nullptr;
+#endif
+	};
+	auto make_win32_hook = [&]() -> std::unique_ptr<platform::Display> {
+#ifdef MANGOSU_HAS_WIN32_HOOK
+		return std::make_unique<win32::HookDisplay>();
+#else
+		return nullptr;
+#endif
+	};
 
 	if (backend == "wayland") {
 		display_ = make_wayland();
@@ -108,6 +150,28 @@ bool Application::create_display(std::string &error) {
 		}
 		return true;
 	}
+	if (backend == "win32") {
+		display_ = make_win32();
+		if (!display_) {
+			error = "win32 backend was not built into this binary";
+			return false;
+		}
+		return true;
+	}
+	if (backend == "win32_hook") {
+		display_ = make_win32_hook();
+		if (!display_) {
+			error = "win32_hook backend was not built into this binary";
+			return false;
+		}
+		return true;
+	}
+
+#ifdef _WIN32
+	display_ = make_win32();
+	if (display_)
+		return true;
+#endif
 
 	if (wayland && *wayland) {
 		display_ = make_wayland();
@@ -123,6 +187,8 @@ bool Application::create_display(std::string &error) {
 		display_ = make_wayland();
 	if (!display_)
 		display_ = make_x11();
+	if (!display_)
+		display_ = make_win32();
 	if (!display_) {
 		error = "no supported display backend is available";
 		return false;
@@ -177,6 +243,11 @@ bool Application::initialize() {
 		if (has_state_)
 			apply_state(state_);
 	};
+#ifdef _WIN32
+	tosu_url_ = config_.url;
+#else
+	(void)tosu_;
+#endif
 	return true;
 }
 
@@ -281,7 +352,17 @@ void Application::check_config_reload() {
 		return;
 	}
 	if (url_changed) {
+#ifdef _WIN32
+		stop_tosu_thread();
+		{
+			std::lock_guard<std::mutex> lock(state_mutex_);
+			pending_state_ready_ = false;
+		}
+		tosu_url_ = config_.url;
+		start_tosu_thread();
+#else
 		tosu_ = std::make_unique<tosu::Client>(config_.url);
+#endif
 		has_state_ = false;
 		state_ = {};
 		apply_state(state_);
@@ -289,6 +370,48 @@ void Application::check_config_reload() {
 	std::fprintf(stderr, "mangosu: reloaded config from %s\n",
 				 config_path_.c_str());
 }
+
+#ifdef _WIN32
+void Application::post_wake() const {
+	if (display_)
+		display_->wake();
+}
+
+void Application::start_tosu_thread() {
+	stop_tosu_thread();
+	tosu_stop_.store(false, std::memory_order_relaxed);
+	const std::string url = tosu_url_.empty() ? config_.url : tosu_url_;
+	platform::Display *display = display_.get();
+	tosu_thread_ = std::thread([this, url, display] {
+		tosu::Client client(url);
+		while (!tosu_stop_.load(std::memory_order_relaxed)) {
+			const bool ready = client.update();
+			if (ready) {
+				GameState next = client.state();
+				{
+					std::lock_guard<std::mutex> lock(state_mutex_);
+					pending_state_ = std::move(next);
+					pending_state_ready_ = true;
+				}
+				if (display)
+					display->wake();
+			}
+			const int wait_ms = client.connected()
+									? 50
+									: std::clamp(client.retry_in_ms(), 0, 200);
+			client.wait(wait_ms);
+		}
+	});
+}
+
+void Application::stop_tosu_thread() {
+	tosu_stop_.store(true, std::memory_order_relaxed);
+	if (tosu_thread_.joinable())
+		tosu_thread_.join();
+	std::lock_guard<std::mutex> lock(state_mutex_);
+	pending_state_ready_ = false;
+}
+#endif
 
 void Application::event_loop() {
 	using Clock = std::chrono::steady_clock;
@@ -314,20 +437,6 @@ void Application::event_loop() {
 		if (!display_->flush())
 			break;
 
-		struct pollfd descriptors[2];
-		int count = 0;
-		int display_index = -1;
-		if (display_->fd() >= 0) {
-			display_index = count;
-			descriptors[count++] = {
-				.fd = display_->fd(), .events = POLLIN, .revents = 0};
-		}
-		int socket_fd = tosu_->fd();
-		if (socket_fd >= 0) {
-			descriptors[count++] = {
-				.fd = socket_fd, .events = tosu_->events(), .revents = 0};
-		}
-
 		int timeout = 200;
 		now = Clock::now();
 		if (any_dirty()) {
@@ -340,23 +449,76 @@ void Application::event_loop() {
 							  due - now)
 							  .count()) +
 						  1;
+#ifndef _WIN32
 		} else if (!tosu_->connected()) {
 			timeout = std::clamp(tosu_->retry_in_ms(), 0, 200);
 		}
+#else
+		}
+#endif
 
-		int ready = poll(descriptors, count, timeout);
-		if (ready < 0) {
-			if (errno == EINTR)
-				continue;
-			std::fprintf(stderr, "mangosu: poll failed: %s\n",
-						 std::strerror(errno));
-			break;
+#ifdef _WIN32
+		MSG msg;
+		if (timeout <= 0) {
+			PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE);
+		} else {
+			MsgWaitForMultipleObjects(0, nullptr, FALSE,
+									  static_cast<DWORD>(timeout), QS_ALLINPUT);
+		}
+#else
+		struct pollfd descriptors[2];
+		int count = 0;
+		int display_index = -1;
+		const int display_fd = display_->fd();
+		if (display_fd >= 0) {
+			display_index = count;
+			descriptors[count++] = {
+				.fd = display_fd, .events = POLLIN, .revents = 0};
+		}
+		const int socket_fd = tosu_->fd();
+		if (socket_fd >= 0) {
+			descriptors[count++] = {
+				.fd = socket_fd, .events = tosu_->events(), .revents = 0};
 		}
 
-		if (display_index >= 0 &&
-			descriptors[display_index].revents & (POLLHUP | POLLERR))
-			break;
+		int ready = 0;
+		if (count > 0) {
+			ready = poll(descriptors, count, timeout);
+			if (ready < 0) {
+				if (errno == EINTR)
+					continue;
+				std::fprintf(stderr, "mangosu: poll failed: %s\n",
+							 std::strerror(errno));
+				break;
+			}
+		} else if (timeout > 0) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(timeout));
+		}
 
+		if (display_index >= 0 && ready > 0 &&
+			(descriptors[display_index].revents & (POLLHUP | POLLERR)))
+			break;
+#endif
+
+#ifdef _WIN32
+		{
+			GameState pending;
+			bool ready_state = false;
+			{
+				std::lock_guard<std::mutex> lock(state_mutex_);
+				if (pending_state_ready_) {
+					pending = pending_state_;
+					pending_state_ready_ = false;
+					ready_state = true;
+				}
+			}
+			if (ready_state && (!has_state_ || !(pending == state_))) {
+				state_ = pending;
+				has_state_ = true;
+				apply_state(state_);
+			}
+		}
+#else
 		if (tosu_->update()) {
 			const GameState &state = tosu_->state();
 			if (!has_state_ || !(state == state_)) {
@@ -365,9 +527,16 @@ void Application::event_loop() {
 				apply_state(state_);
 			}
 		}
+#endif
 
+#ifdef _WIN32
+		display_->tick();
+		if (!display_->dispatch())
+			break;
+#else
 		if (display_->fd() >= 0) {
-			if (descriptors[0].revents & POLLIN) {
+			if (display_index >= 0 && ready > 0 &&
+				(descriptors[display_index].revents & POLLIN)) {
 				if (!display_->dispatch())
 					break;
 			} else {
@@ -377,7 +546,9 @@ void Application::event_loop() {
 			display_->dispatch_pending();
 		} else {
 			display_->tick();
+			display_->dispatch_pending();
 		}
+#endif
 
 		now = Clock::now();
 		if (any_dirty() && now - last_render >= frame_interval()) {

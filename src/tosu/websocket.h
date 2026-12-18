@@ -7,6 +7,17 @@
 #include <string>
 #include <string_view>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#endif
+
 namespace mangosu::tosu {
 
 struct Url {
@@ -34,10 +45,21 @@ class WebSocket {
 
 	bool connected() const { return state_ == State::Open; }
 	bool idle() const { return state_ == State::Idle; }
-	int fd() const { return fd_; }
+#ifdef _WIN32
+	using NativeSocket = SOCKET;
+	static constexpr NativeSocket invalid_socket = INVALID_SOCKET;
+#else
+	using NativeSocket = int;
+	static constexpr NativeSocket invalid_socket = -1;
+#endif
+
+	NativeSocket fd() const { return fd_; }
 	short events() const;
 
 	std::string take_error();
+
+	// waits for socket readiness or timeout; safe to call when idle
+	void wait(int timeout_ms) const;
 
   private:
 	enum class State { Idle, Connecting, Handshaking, Open };
@@ -54,7 +76,7 @@ class WebSocket {
 	std::string resource_;
 	std::string host_header_;
 	State state_ = State::Idle;
-	int fd_ = -1;
+	NativeSocket fd_ = invalid_socket;
 	std::string in_;
 	std::string out_;
 	std::string fragments_;

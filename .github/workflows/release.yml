@@ -70,9 +70,7 @@ jobs:
           ./mangosu
           \`\`\`
 
-          ### In-game hook mode (experimental)
-          Hook mode renders Mangosu inside the game window by intercepting OpenGL swap buffers. Run Mangosu in hook mode, then launch the game with \`LD_PRELOAD\` pointing to \`libmangosu_gl.so\` from the archive that matches your game/Wine process architecture.
-
+          ### Linux (in-game hook mode, experimental)
           \`\`\`bash
           # terminal 1 (tosu running)
           ./mangosu --mode hook
@@ -81,14 +79,15 @@ jobs:
           env LD_PRELOAD="\$PWD/libmangosu_gl.so" osu-wine
           \`\`\`
 
-          Use \`mangosu-linux-x86_64.tar.gz\` for 64-bit/WoW64 Wine setups (common with osu-winello/yawl-winello). Use \`mangosu-linux-x86_64-i686.tar.gz\` for a 32-bit Wine prefix.
+          ### Windows
+          Extract \`mangosu-windows-x86_64.zip\` and run \`mangosu.exe\` (keep the \`assets/\` folder next to it). Config is created at \`%APPDATA%\\mangosu\\config.toml\`. Use osu!stable in Windowed/Borderless mode.
 
           ### Notes
           - Start tosu before Mangosu (default endpoint: \`ws://127.0.0.1:24050\`).
-          - If preload fails with "wrong ELF class", switch to the other archive (the hook must match the game process architecture).
-          - Hook mode supports the OpenGL swap path (\`glXSwapBuffers\` / \`eglSwapBuffers\`). DXVK/Vulkan is not hooked.
-          - Set \`MANGOSU_HOOK_TEST=1\` to draw a small test square and confirm the hook is loaded.
-          - X11 desktop overlay needs a compositor for transparent corners.
+          - Linux hook: if preload fails with "wrong ELF class", use the other Linux archive.
+          - Linux hook supports the OpenGL swap path (\`glXSwapBuffers\` / \`eglSwapBuffers\`). DXVK/Vulkan is not hooked.
+          - Set \`MANGOSU_HOOK_TEST=1\` to draw a small test square and confirm the Linux hook is loaded.
+          - Windows overlay is external (topmost layered windows) and does not support exclusive fullscreen.
           EOF
             gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
@@ -205,8 +204,70 @@ jobs:
             dist/mangosu-linux-x86_64-i686.tar.gz
             dist/SHA256SUMS.i686
 
+  build-windows-x86_64:
+    needs: draft-release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-cairo
+            mingw-w64-ucrt-x86_64-pango
+            mingw-w64-ucrt-x86_64-fontconfig
+            zip
+
+      - name: Build
+        run: |
+          meson setup build-release --buildtype=release --strip -Dwin32=enabled -Dwin32_hook=disabled -Ddaemon=true -Dgl_hook=false
+          meson compile -C build-release
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          pkg="mangosu-windows-x86_64"
+          root="dist/$pkg"
+
+          mkdir -p "$root"
+          cp build-release/mangosu.exe "$root/mangosu.exe"
+          cp -r assets "$root/"
+          cp -r docs "$root/"
+          cp README.md LICENSE "$root/"
+
+          # bundle runtime dlls needed by the UCRT64 build so the zip is runnable as-is
+          ldd "$root/mangosu.exe" | awk '{print $3}' | grep -E '(ucrt64|mingw64)/bin/' | sort -u > /tmp/dlls.txt || true
+          if [ ! -s /tmp/dlls.txt ]; then
+            echo "warning: no runtime DLLs detected by ldd"
+          fi
+          while IFS= read -r dll; do
+            [ -n "$dll" ] && cp "$dll" "$root/"
+          done < /tmp/dlls.txt
+
+          mkdir -p dist
+          (cd dist && zip -r "$pkg.zip" "$pkg")
+          (cd dist && sha256sum "$pkg.zip" > SHA256SUMS.windows-x86_64)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mangosu-windows-x86_64
+          path: |
+            dist/mangosu-windows-x86_64.zip
+            dist/SHA256SUMS.windows-x86_64
+
   publish:
-    needs: [draft-release, build-linux-x86_64, build-linux-i686-hook]
+    needs: [draft-release, build-linux-x86_64, build-linux-i686-hook, build-windows-x86_64]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4

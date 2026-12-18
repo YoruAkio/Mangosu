@@ -14,8 +14,21 @@
 #include <string_view>
 #include <sys/stat.h>
 #include <toml++/toml.hpp>
-#include <unistd.h>
 #include <utility>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <knownfolders.h>
+#include <shlobj.h>
+#else
+#include <unistd.h>
+#endif
 
 #ifndef MANGOSU_VERSION
 #define MANGOSU_VERSION "0.5.0"
@@ -30,7 +43,7 @@ constexpr std::string_view default_config_text = R"(# mangosu configuration
 url = "ws://127.0.0.1:24050/websocket/v2"
 font = "Allo"
 background = "#0B0C12E6"
-# display backend: auto, wayland, or x11
+# display backend: auto, wayland, x11, win32, or win32_hook
 backend = "auto"
 # overlay mode: window = normal desktop overlay, hook = publish frames to /mangosu_overlay for libmangosu_gl.so
 mode = "window"
@@ -77,18 +90,24 @@ slider_break = false
 )";
 
 void print_usage(FILE *stream) {
+#ifdef _WIN32
+	const char *config_path = "%APPDATA%\\mangosu\\config.toml";
+#else
+	const char *config_path = "~/.config/mangosu/mangosu.toml";
+#endif
 	std::fprintf(
 		stream,
 		"usage: mangosu [options]\n"
 		"\n"
 		"  -c, --config PATH    configuration file\n"
-		"                       (default: ~/.config/mangosu/mangosu.toml)\n"
+		"                       (default: %s)\n"
 		"  -u, --url URL        tosu address (default "
 		"ws://127.0.0.1:24050/websocket/v2)\n"
 		"  -F, --font FAMILY    overlay font family (default Allo)\n"
 		"  -b, --background C   panel color as #RRGGBB or #RRGGBBAA (default "
 		"#0B0C12E6)\n"
-		"  -B, --backend NAME   display backend: auto, wayland, or x11 "
+		"  -B, --backend NAME   display backend: auto, wayland, x11, win32, or "
+		"win32_hook "
 		"(default auto)\n"
 		"  -M, --mode MODE      overlay mode: window or hook (default window)\n"
 		"  -m, --margin PX      minimum distance from the screen edges "
@@ -97,12 +116,21 @@ void print_usage(FILE *stream) {
 		"0.87)\n"
 		"  -s, --scale FACTOR   UI scale multiplier (default 1.0)\n"
 		"  -V, --version        print version\n"
-		"  -h, --help           print this help\n");
+		"  -h, --help           print this help\n",
+		config_path);
 }
 
 void print_version() { std::printf("mangosu %s\n", MANGOSU_VERSION); }
 
 std::string executable_dir() {
+#ifdef _WIN32
+	wchar_t path[MAX_PATH];
+	DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+	if (length == 0 || length >= MAX_PATH)
+		return {};
+	std::filesystem::path executable(path);
+	return executable.parent_path().string();
+#else
 	char path[PATH_MAX];
 	ssize_t length = readlink("/proc/self/exe", path, sizeof(path) - 1);
 	if (length <= 0)
@@ -114,9 +142,25 @@ std::string executable_dir() {
 	if (slash == std::string::npos)
 		return {};
 	return result.substr(0, slash);
+#endif
 }
 
 std::string config_home() {
+#ifdef _WIN32
+	PWSTR wide = nullptr;
+	if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_DEFAULT,
+									   nullptr, &wide)) &&
+		wide) {
+		std::filesystem::path path(wide);
+		CoTaskMemFree(wide);
+		return path.string();
+	}
+
+	const char *appdata = std::getenv("APPDATA");
+	if (appdata && *appdata)
+		return appdata;
+	return {};
+#else
 	const char *xdg = std::getenv("XDG_CONFIG_HOME");
 	if (xdg && *xdg && std::filesystem::path(xdg).is_absolute())
 		return xdg;
@@ -125,6 +169,7 @@ std::string config_home() {
 	if (home && *home)
 		return std::string(home) + "/.config";
 	return {};
+#endif
 }
 
 std::string legacy_config_path() {
@@ -348,13 +393,19 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 
 std::string default_config_path() {
 	std::string home = config_home();
-	if (!home.empty())
+	if (!home.empty()) {
+#ifdef _WIN32
+		return (std::filesystem::path(home) / "mangosu" / "config.toml")
+			.string();
+#else
 		return home + "/mangosu/mangosu.toml";
+#endif
+	}
 
 	std::string directory = executable_dir();
 	if (directory.empty())
 		return "mangosu.toml";
-	return directory + "/mangosu.toml";
+	return (std::filesystem::path(directory) / "mangosu.toml").string();
 }
 
 bool ensure_config_file(const std::string &path, std::string &error) {
@@ -439,9 +490,10 @@ bool read_config_file(const std::string &path, Config &config,
 		std::string backend = normalize_screen_name(loaded.backend);
 		if (backend.empty())
 			backend = "auto";
-		if (backend != "auto" && backend != "wayland" && backend != "x11") {
+		if (backend != "auto" && backend != "wayland" && backend != "x11" &&
+			backend != "win32" && backend != "win32_hook") {
 			error = "invalid backend in " + path + ": \"" + loaded.backend +
-					"\" (use auto, wayland, or x11)";
+					"\" (use auto, wayland, x11, win32, or win32_hook)";
 			return false;
 		}
 		loaded.backend = backend;
@@ -554,7 +606,8 @@ void sanitize_config(Config &config) {
 	if (config.backend.empty())
 		config.backend = defaults.backend;
 	if (config.backend != "auto" && config.backend != "wayland" &&
-		config.backend != "x11")
+		config.backend != "x11" && config.backend != "win32" &&
+		config.backend != "win32_hook")
 		config.backend = defaults.backend;
 	config.mode = normalize_screen_name(config.mode);
 	if (config.mode != "window" && config.mode != "hook")
@@ -596,16 +649,48 @@ void sanitize_config(Config &config) {
 
 ConfigStamp file_stamp(const std::string &path) {
 	ConfigStamp stamp;
+#ifdef _WIN32
+	auto wide = [](const std::string &value) {
+		if (value.empty())
+			return std::wstring();
+		int count =
+			MultiByteToWideChar(CP_UTF8, 0, value.c_str(), -1, nullptr, 0);
+		if (count <= 0)
+			return std::wstring();
+		std::wstring out(static_cast<size_t>(count), L'\0');
+		MultiByteToWideChar(CP_UTF8, 0, value.c_str(), -1, out.data(), count);
+		if (!out.empty() && out.back() == L'\0')
+			out.pop_back();
+		return out;
+	};
+
+	WIN32_FILE_ATTRIBUTE_DATA data{};
+	const std::wstring wide_path = wide(path);
+	if (wide_path.empty() ||
+		!GetFileAttributesExW(wide_path.c_str(), GetFileExInfoStandard, &data))
+		return stamp;
+	if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+		return stamp;
+
+	ULARGE_INTEGER ticks{};
+	ticks.LowPart = data.ftLastWriteTime.dwLowDateTime;
+	ticks.HighPart = data.ftLastWriteTime.dwHighDateTime;
+	stamp.modified_ns = static_cast<std::int64_t>(ticks.QuadPart) * 100;
+	stamp.size = (static_cast<std::uint64_t>(data.nFileSizeHigh) << 32) |
+				 data.nFileSizeLow;
+	stamp.valid = true;
+	return stamp;
+#else
 	struct stat info;
 	if (stat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode))
 		return stamp;
-
 	stamp.modified_ns =
 		static_cast<std::int64_t>(info.st_mtim.tv_sec) * 1000000000 +
 		info.st_mtim.tv_nsec;
 	stamp.size = info.st_size;
 	stamp.valid = true;
 	return stamp;
+#endif
 }
 
 } // namespace mangosu

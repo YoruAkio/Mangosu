@@ -4,7 +4,7 @@
 
 # Mangosu
 
-<strong>Native overlay for <em>osu!</em> on Wayland and X11 with live tosu stats, pp, and now playing info.</strong>
+<strong>Native overlay for <em>osu!</em> on Wayland, X11, and Windows with live tosu stats, pp, and now playing info.</strong>
 
   <p>
     <a href="https://github.com/YoruAkio/Mangosu/releases/latest">
@@ -72,6 +72,15 @@ sudo mkdir -p /usr/local/share/mangosu
 sudo cp -r mangosu-linux-x86_64/assets /usr/local/share/mangosu/
 ```
 
+### Prebuilt (Windows x86_64)
+
+Download `mangosu-windows-x86_64.zip` from the latest release, extract it, and run `mangosu.exe`.
+
+- The zip includes the required MSYS2/UCRT64 runtime DLLs and bundled assets.
+- Keep `mangosu.exe` and the `assets/` folder together (or install assets in a location discoverable by Mangosu).
+- Mangosu reads config from `%APPDATA%\mangosu\config.toml` on Windows.
+- Use Windowed or Borderless mode for the external overlay. Exclusive fullscreen cannot be overlaid by topmost layered windows.
+
 Runtime libraries:
 
 ```bash
@@ -114,11 +123,20 @@ sudo apt install meson ninja-build pkg-config g++ \
 
 ## Key Features
 
-- **Native overlay (Wayland + X11)**:
+- **Native overlay (Wayland + X11 + Windows)**:
   - Wayland: renders through `wlr-layer-shell` with no browser, OBS plugin, or
     Electron runtime.
   - X11: renders transparent always-on-top overlay windows (click-through) for
     XFCE, Plasma X11, i3/Openbox and other X11 sessions.
+  - Windows: renders transparent, click-through, topmost layered Win32 windows
+    that follow the osu! client area (no injection, no hook DLL required).
+  - Optional experimental Windows hook mode (`backend = "win32_hook"`, build with
+    `-Dwin32_hook=enabled`) publishes overlay frames to shared memory and a
+    matching hook DLL renders them inside the osu! swap chain (D3D11/OpenGL/D3D9).
+    Building/selecting the backend alone is not enough: load
+    `mangosu_hook_x64.dll`/`mangosu_hook_x86.dll` into the matching osu! process
+    with a trusted injector/launcher you control. Unsigned DLL injection can
+    trigger AV false positives and carries Bancho/anti-cheat risk.
   - Works with normal screen capture.
   - Honors output scale for HiDPI displays where available.
   - Follows the osu! window across monitors, automatically using the output
@@ -186,7 +204,7 @@ mangosu -c ~/.config/mangosu/mangosu.toml
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `-c, --config PATH` | configuration file | `~/.config/mangosu/mangosu.toml` |
+| `-c, --config PATH` | configuration file | Linux: `~/.config/mangosu/mangosu.toml` / Windows: `%APPDATA%\mangosu\config.toml` |
 | `-u, --url URL` | tosu address, `host:port` or a full `ws://` URL | `ws://127.0.0.1:24050/websocket/v2` |
 | `-F, --font FAMILY` | overlay font family | `Allo` |
 | `-b, --background COLOR` | panel color as `#RRGGBB` or `#RRGGBBAA` | `#0B0C12E6` |

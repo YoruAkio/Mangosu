@@ -6,7 +6,31 @@
 #include <string>
 #include <utility>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <winsock2.h>
+#endif
+
 int main(int argc, char **argv) {
+#ifdef _WIN32
+	SetConsoleOutputCP(CP_UTF8);
+	WSADATA wsa_data{};
+	const int wsa_result = WSAStartup(MAKEWORD(2, 2), &wsa_data);
+	if (wsa_result != 0) {
+		std::fprintf(stderr, "mangosu: WSAStartup failed: %d\n", wsa_result);
+		return 1;
+	}
+	struct WsaGuard {
+		~WsaGuard() { WSACleanup(); }
+	} wsa_guard;
+#endif
+
 	mangosu::CliOverrides overrides;
 	mangosu::ConfigResult result = mangosu::parse_cli(overrides, argc, argv);
 	if (result == mangosu::ConfigResult::ExitSuccess)
@@ -32,10 +56,10 @@ int main(int argc, char **argv) {
 			character = static_cast<char>(
 				std::tolower(static_cast<unsigned char>(character)));
 		if (config.backend != requested) {
-			std::fprintf(
-				stderr,
-				"mangosu: unknown backend \"%s\" (use auto, wayland, or x11)\n",
-				overrides.backend->c_str());
+			std::fprintf(stderr,
+						 "mangosu: unknown backend \"%s\" (use auto, wayland, "
+						 "x11, win32, or win32_hook)\n",
+						 overrides.backend->c_str());
 			return 1;
 		}
 	}

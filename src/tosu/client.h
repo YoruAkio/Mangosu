@@ -15,9 +15,12 @@ class Client {
 	bool update();
 	const GameState &state() const { return state_; }
 	bool connected() const { return connected_; }
-	int fd() const { return socket_.fd(); }
+	WebSocket::NativeSocket fd() const { return socket_.fd(); }
 	short events() const { return socket_.events(); }
 	int retry_in_ms() const;
+	void wait(int timeout_ms) const { socket_.wait(timeout_ms); }
+	static constexpr WebSocket::NativeSocket invalid_socket =
+		WebSocket::invalid_socket;
 
   private:
 	using Clock = std::chrono::steady_clock;
