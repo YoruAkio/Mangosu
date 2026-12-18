@@ -163,9 +163,8 @@ int PanelSurface::screen_height() const {
 void PanelSurface::update_visibility() {
 	if (!hwnd_)
 		return;
-	bool iconic = false;
-	if (display_.game_window())
-		iconic = IsIconic(display_.game_window()) != FALSE;
+	const bool iconic =
+		display_.game_window() && IsIconic(display_.game_window()) != FALSE;
 	const bool should_show = visible_ && display_.has_game_window() && !iconic;
 	ShowWindow(hwnd_, should_show ? SW_SHOWNOACTIVATE : SW_HIDE);
 }
@@ -184,10 +183,13 @@ bool PanelSurface::sync(uint32_t width, uint32_t height, int left, int top,
 	// position immediately so tracking feels responsive even before next paint
 	if (display_.has_game_window()) {
 		POINT origin = display_.game_client_origin();
+		const bool iconic = display_.game_window() &&
+							IsIconic(display_.game_window()) != FALSE;
+		const bool show = visible_ && !iconic;
 		SetWindowPos(hwnd_, HWND_TOPMOST, origin.x + left_, origin.y + top_, 0,
 					 0,
 					 SWP_NOACTIVATE | SWP_NOSIZE |
-						 (visible_ ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+						 (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
 	} else {
 		ShowWindow(hwnd_, SW_HIDE);
 	}
@@ -210,7 +212,9 @@ void PanelSurface::present_frame(uint32_t width, uint32_t height) {
 		return;
 
 	update_visibility();
-	if (!visible_ || !display_.has_game_window())
+	const bool iconic =
+		display_.game_window() && IsIconic(display_.game_window()) != FALSE;
+	if (!visible_ || !display_.has_game_window() || iconic)
 		return;
 
 	if (surface_)
