@@ -43,7 +43,7 @@ constexpr std::string_view default_config_text = R"(# mangosu configuration
 url = "ws://127.0.0.1:24050/websocket/v2"
 font = "Allo"
 background = "#0B0C12E6"
-# display backend: auto, wayland, x11, or win32
+# display backend: auto, wayland, x11, win32, or win32_hook
 backend = "auto"
 margin = 24
 scale = 1.0
@@ -99,7 +99,8 @@ void print_usage(FILE *stream) {
 		"  -F, --font FAMILY    overlay font family (default Allo)\n"
 		"  -b, --background C   panel color as #RRGGBB or #RRGGBBAA (default "
 		"#0B0C12E6)\n"
-		"  -B, --backend NAME   display backend: auto, wayland, x11, or win32 "
+		"  -B, --backend NAME   display backend: auto, wayland, x11, win32, or "
+		"win32_hook "
 		"(default auto)\n"
 		"  -m, --margin PX      minimum distance from the screen edges "
 		"(default 24)\n"
@@ -473,9 +474,9 @@ bool read_config_file(const std::string &path, Config &config,
 		if (backend.empty())
 			backend = "auto";
 		if (backend != "auto" && backend != "wayland" && backend != "x11" &&
-			backend != "win32") {
+			backend != "win32" && backend != "win32_hook") {
 			error = "invalid backend in " + path + ": \"" + loaded.backend +
-					"\" (use auto, wayland, x11, or win32)";
+					"\" (use auto, wayland, x11, win32, or win32_hook)";
 			return false;
 		}
 		loaded.backend = backend;
@@ -574,7 +575,8 @@ void sanitize_config(Config &config) {
 	if (config.backend.empty())
 		config.backend = defaults.backend;
 	if (config.backend != "auto" && config.backend != "wayland" &&
-		config.backend != "x11" && config.backend != "win32")
+		config.backend != "x11" && config.backend != "win32" &&
+		config.backend != "win32_hook")
 		config.backend = defaults.backend;
 	if (config.margin < 0)
 		config.margin = 0;

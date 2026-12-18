@@ -152,6 +152,14 @@ jobs:
           cp -r docs "$root/docs"
           cp README.md LICENSE "$root/"
 
+          # optional hook dll (built only when win32_hook is enabled)
+          if [ -f build-release/mangosu_hook_x64.dll ]; then
+            cp build-release/mangosu_hook_x64.dll "$root/mangosu_hook_x64.dll"
+          fi
+          if [ -f build-release/mangosu_hook_x86.dll ]; then
+            cp build-release/mangosu_hook_x86.dll "$root/mangosu_hook_x86.dll"
+          fi
+
           # bundle runtime dlls needed by the ucrt64 build
           ldd "$root/mangosu.exe" | awk '/\/ucrt64\/bin\// {print $3}' | sort -u > /tmp/dlls.txt
           while IFS= read -r dll; do

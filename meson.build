@@ -37,6 +37,7 @@ is_windows = host_machine.system() == 'windows'
 wayland_option = get_option('wayland')
 x11_option = get_option('x11')
 win32_option = get_option('win32')
+win32_hook_option = get_option('win32_hook')
 
 wayland_client = dependency('wayland-client', required: wayland_option)
 have_wayland = wayland_client.found() and not is_windows
@@ -68,6 +69,13 @@ else
 	if have_win32
 		error('win32 backend requires a Windows host')
 	endif
+endif
+
+have_win32_hook = false
+if is_windows
+	have_win32_hook = win32_hook_option.enabled()
+elif win32_hook_option.enabled()
+	error('win32_hook requires a Windows host')
 endif
 
 if not have_wayland and not have_x11 and not have_win32
@@ -139,6 +147,15 @@ if have_win32
 	args += ['-DMANGOSU_HAS_WIN32']
 endif
 
+if have_win32_hook
+	sources += files(
+		'src/ipc/shared_memory_win32.cpp',
+		'src/win32/hook_display.cpp',
+		'src/win32/hook_panel_surface.cpp',
+	)
+	args += ['-DMANGOSU_HAS_WIN32_HOOK']
+endif
+
 executable(
 	'mangosu',
 	sources,
@@ -150,6 +167,49 @@ executable(
 	cpp_args: args,
 	install: true,
 )
+
+if have_win32_hook
+	minhook_sources = files(
+		'vendor/minhook/src/buffer.c',
+		'vendor/minhook/src/hook.c',
+		'vendor/minhook/src/trampoline.c',
+		'vendor/minhook/src/hde/hde32.c',
+		'vendor/minhook/src/hde/hde64.c',
+	)
+
+	hook_sources = files(
+		'src/hook_win32/dllmain.cpp',
+		'src/hook_win32/overlay_renderer.cpp',
+		'src/hook_win32/d3d11_hook.cpp',
+		'src/hook_win32/d3d9_hook.cpp',
+		'src/hook_win32/opengl_hook.cpp',
+	)
+	hook_sources += minhook_sources
+
+	hook_deps = [
+		cpp.find_library('d3d11'),
+		cpp.find_library('dxgi'),
+		cpp.find_library('d3d9'),
+		cpp.find_library('opengl32'),
+		cpp.find_library('gdi32'),
+		cpp.find_library('user32'),
+	]
+
+	hook_name = host_machine.cpu_family() == 'x86' ? 'mangosu_hook_x86' : 'mangosu_hook_x64'
+	shared_library(
+		hook_name,
+		hook_sources,
+		include_directories: [
+			include_directories('src'),
+			include_directories('vendor/minhook/include', is_system: true),
+			include_directories('vendor/minhook/src', is_system: true),
+			include_directories('vendor', is_system: true),
+		],
+		dependencies: hook_deps,
+		name_prefix: '',
+		install: true,
+	)
+endif
 
 install_subdir(
 	'assets',

@@ -8,6 +8,11 @@
 #endif
 #ifdef MANGOSU_HAS_WIN32
 #include "win32/display.h"
+#endif
+#ifdef MANGOSU_HAS_WIN32_HOOK
+#include "win32/hook_display.h"
+#endif
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -107,6 +112,13 @@ bool Application::create_display(std::string &error) {
 		return nullptr;
 #endif
 	};
+	auto make_win32_hook = [&]() -> std::unique_ptr<platform::Display> {
+#ifdef MANGOSU_HAS_WIN32_HOOK
+		return std::make_unique<win32::HookDisplay>();
+#else
+		return nullptr;
+#endif
+	};
 
 	if (backend == "wayland") {
 		display_ = make_wayland();
@@ -128,6 +140,14 @@ bool Application::create_display(std::string &error) {
 		display_ = make_win32();
 		if (!display_) {
 			error = "win32 backend was not built into this binary";
+			return false;
+		}
+		return true;
+	}
+	if (backend == "win32_hook") {
+		display_ = make_win32_hook();
+		if (!display_) {
+			error = "win32_hook backend was not built into this binary";
 			return false;
 		}
 		return true;

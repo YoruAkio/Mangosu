@@ -124,6 +124,10 @@ sudo apt install meson ninja-build pkg-config g++ \
     XFCE, Plasma X11, i3/Openbox and other X11 sessions.
   - Windows: renders transparent, click-through, topmost layered Win32 windows
     that follow the osu! client area (no injection, no hook DLL required).
+  - Optional experimental Windows hook mode (`backend = "win32_hook"`, build with
+    `-Dwin32_hook=enabled`) renders inside the osu! swap chain via shared-memory
+    IPC + MinHook (D3D11/OpenGL/D3D9). Unsigned DLL injection can trigger AV
+    false positives and carries Bancho risk.
   - Works with normal screen capture.
   - Honors output scale for HiDPI displays where available.
   - Follows the osu! window across monitors, automatically using the output

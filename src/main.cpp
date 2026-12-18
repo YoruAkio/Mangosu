@@ -58,7 +58,7 @@ int main(int argc, char **argv) {
 		if (config.backend != requested) {
 			std::fprintf(stderr,
 						 "mangosu: unknown backend \"%s\" (use auto, wayland, "
-						 "x11, or win32)\n",
+						 "x11, win32, or win32_hook)\n",
 						 overrides.backend->c_str());
 			return 1;
 		}
