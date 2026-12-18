@@ -4,7 +4,7 @@
 
 # Mangosu
 
-<strong>Native Wayland overlay for <em>osu!</em> with live tosu stats, pp, and now playing info.</strong>
+<strong>Native overlay for <em>osu!</em> on Wayland and X11 with live tosu stats, pp, and now playing info.</strong>
 
   <p>
     <a href="https://github.com/YoruAkio/Mangosu/releases/latest">
@@ -81,9 +81,12 @@ sudo apt install libwayland-client0 libcairo2 libpango-1.0-0 \
 
 Requirements:
 
-- A compositor with `wlr-layer-shell` support (mango, sway, Hyprland, river, ...)
-- Meson, Ninja, `wayland-scanner`, and a C++20 compiler
-- `wayland-client`, Cairo, Pango, pangocairo, and fontconfig development headers
+- Wayland backend: a compositor with `wlr-layer-shell` support (mango, sway, Hyprland, river, ...)
+- X11 backend: an X11 session/WM (XFCE, Plasma X11, i3, Openbox, ...). A compositor (picom/compositor) is recommended for transparent corners.
+- Meson, Ninja, and a C++20 compiler
+- Common: Cairo, Pango, pangocairo, fontconfig
+- Wayland build deps: `wayland-client`, `wayland-scanner`, wlr-layer-shell protocol support
+- X11 build deps: `x11`, `xext`, `xrandr`, `xfixes`, `xrender`
 
 ```bash
 git clone https://github.com/YoruAkio/Mangosu.git
@@ -98,18 +101,20 @@ On Debian / Ubuntu:
 ```bash
 sudo apt install meson ninja-build pkg-config g++ \
   libwayland-dev libwayland-bin libcairo2-dev libpango1.0-dev \
-  libfontconfig1-dev
+  libfontconfig1-dev libx11-dev libxext-dev libxrandr-dev libxfixes-dev libxrender-dev
 ```
 
 ---
 
 ## Key Features
 
-- **Native Wayland layer surfaces**:
-  - Renders directly through `wlr-layer-shell` with no browser, OBS plugin, or
+- **Native overlay (Wayland + X11)**:
+  - Wayland: renders through `wlr-layer-shell` with no browser, OBS plugin, or
     Electron runtime.
-  - Click-through overlay surfaces that work with normal screen capture.
-  - Honors the output scale for HiDPI displays.
+  - X11: renders transparent always-on-top overlay windows (click-through) for
+    XFCE, Plasma X11, i3/Openbox and other X11 sessions.
+  - Works with normal screen capture.
+  - Honors output scale for HiDPI displays where available.
   - Follows the osu! window across monitors, automatically using the output
     that contains the game.
 
@@ -179,6 +184,7 @@ mangosu -c ~/.config/mangosu/mangosu.toml
 | `-u, --url URL` | tosu address, `host:port` or a full `ws://` URL | `ws://127.0.0.1:24050/websocket/v2` |
 | `-F, --font FAMILY` | overlay font family | `Allo` |
 | `-b, --background COLOR` | panel color as `#RRGGBB` or `#RRGGBBAA` | `#0B0C12E6` |
+| `-B, --backend NAME` | display backend: `auto`, `wayland`, or `x11` | `auto` |
 | `-m, --margin PX` | minimum distance from the screen edges | `24` |
 | `-p, --position FRAC` | vertical centre of the stats panel, 0 to 1 | `0.87` |
 | `-s, --scale FACTOR` | multiplier applied to every font and panel size | `1.0` |
@@ -210,6 +216,8 @@ is created with the defaults below and reloaded while Mangosu runs.
 url = "ws://127.0.0.1:24050/websocket/v2"
 font = "Allo"
 background = "#0B0C12E6"
+# display backend: auto, wayland, or x11
+backend = "auto"
 margin = 24
 scale = 1.0
 
@@ -300,13 +308,17 @@ position and size recipes, and troubleshooting.
 
 ## Development
 
-Built with C++20, Meson, Wayland, Cairo, Pango, and fontconfig.
+Built with C++20, Meson, Cairo, Pango, and fontconfig. Display backends: Wayland (`wlr-layer-shell`) and X11 (Xlib/XRandR/XShape/XShm).
 
 ### Build
 
 ```bash
 meson setup build
 meson compile -C build
+
+# backend-specific builds
+meson setup build-x11-only -Dwayland=disabled -Dx11=enabled
+meson setup build-wayland-only -Dwayland=enabled -Dx11=disabled
 ```
 
 ### Format check

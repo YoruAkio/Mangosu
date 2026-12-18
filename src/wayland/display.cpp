@@ -1,4 +1,5 @@
 #include "wayland/display.h"
+#include "wayland/panel_surface.h"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -419,6 +420,11 @@ int Display::default_screen_height() const {
 	int height =
 		logical_size(outputs_.front()->height, outputs_.front()->scale);
 	return height > 0 ? height : kFallbackHeight;
+}
+
+std::unique_ptr<platform::PanelSurface>
+Display::create_panel_surface(const std::string &name_space) {
+	return std::make_unique<PanelSurface>(*this, name_space);
 }
 
 } // namespace mangosu::wayland

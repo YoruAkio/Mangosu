@@ -1,6 +1,8 @@
 #include "app.h"
 #include "config.h"
+#include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <utility>
 
@@ -24,6 +26,19 @@ int main(int argc, char **argv) {
 		std::fprintf(stderr, "mangosu: %s\n", error.c_str());
 	mangosu::apply_cli_overrides(config, overrides);
 	mangosu::sanitize_config(config);
+	if (overrides.backend) {
+		std::string requested = *overrides.backend;
+		for (char &character : requested)
+			character = static_cast<char>(
+				std::tolower(static_cast<unsigned char>(character)));
+		if (config.backend != requested) {
+			std::fprintf(
+				stderr,
+				"mangosu: unknown backend \"%s\" (use auto, wayland, or x11)\n",
+				overrides.backend->c_str());
+			return 1;
+		}
+	}
 
 	mangosu::Application application(config, std::move(overrides),
 									 std::move(path));

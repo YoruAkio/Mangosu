@@ -37,7 +37,7 @@ double now_seconds() {
 
 } // namespace
 
-StatsPanel::StatsPanel(wayland::Display &display, const Theme &theme,
+StatsPanel::StatsPanel(platform::Display &display, const Theme &theme,
 					   HitVisibility visibility, int margin, double x, double y)
 	: Panel(display, "mangosu-stats", margin, x, y), theme_(theme),
 	  visibility_(visibility) {}

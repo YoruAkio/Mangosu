@@ -1,0 +1,2 @@
+option('wayland', type: 'feature', value: 'auto', description: 'Build the Wayland backend')
+option('x11', type: 'feature', value: 'auto', description: 'Build the X11 backend')

@@ -5,7 +5,7 @@
 
 namespace mangosu {
 
-NowPlayingPanel::NowPlayingPanel(wayland::Display &display, const Theme &theme,
+NowPlayingPanel::NowPlayingPanel(platform::Display &display, const Theme &theme,
 								 int margin, double x, double y)
 	: Panel(display, "mangosu-now-playing", margin, x, y), theme_(theme) {}
 

@@ -1,10 +1,18 @@
 #include "app.h"
+#include "platform/display.h"
+#ifdef MANGOSU_HAS_WAYLAND
+#include "wayland/display.h"
+#endif
+#ifdef MANGOSU_HAS_X11
+#include "x11/display.h"
+#endif
 #include "render/fonts.h"
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <poll.h>
 #include <utility>
@@ -27,13 +35,17 @@ Application::Application(Config config, CliOverrides overrides,
 	  tosu_(std::make_unique<tosu::Client>(config_.url)) {}
 
 Application::~Application() {
-	display_.focus_changed = nullptr;
-	display_.game_output_changed = nullptr;
+	if (display_) {
+		display_->focus_changed = nullptr;
+		display_->game_output_changed = nullptr;
+		display_->output_changed = nullptr;
+	}
 	mods_.reset();
 	stats_.reset();
 	now_playing_.reset();
 	tosu_.reset();
-	display_.destroy();
+	if (display_)
+		display_->destroy();
 }
 
 int Application::run() {
@@ -47,29 +59,91 @@ int Application::run() {
 	return 0;
 }
 
+bool Application::create_display(std::string &error) {
+	const std::string &backend = config_.backend;
+	const char *wayland = std::getenv("WAYLAND_DISPLAY");
+	const char *x11 = std::getenv("DISPLAY");
+
+	auto make_wayland = [&]() -> std::unique_ptr<platform::Display> {
+#ifdef MANGOSU_HAS_WAYLAND
+		return std::make_unique<wayland::Display>();
+#else
+		return nullptr;
+#endif
+	};
+	auto make_x11 = [&]() -> std::unique_ptr<platform::Display> {
+#ifdef MANGOSU_HAS_X11
+		return std::make_unique<x11::Display>();
+#else
+		return nullptr;
+#endif
+	};
+
+	if (backend == "wayland") {
+		display_ = make_wayland();
+		if (!display_) {
+			error = "wayland backend was not built into this binary";
+			return false;
+		}
+		return true;
+	}
+	if (backend == "x11") {
+		display_ = make_x11();
+		if (!display_) {
+			error = "x11 backend was not built into this binary";
+			return false;
+		}
+		return true;
+	}
+
+	if (wayland && *wayland) {
+		display_ = make_wayland();
+		if (display_)
+			return true;
+	}
+	if (x11 && *x11) {
+		display_ = make_x11();
+		if (display_)
+			return true;
+	}
+	if (!display_)
+		display_ = make_wayland();
+	if (!display_)
+		display_ = make_x11();
+	if (!display_) {
+		error = "no supported display backend is available";
+		return false;
+	}
+	return true;
+}
+
 bool Application::initialize() {
 	render::load_bundled_fonts();
 
 	std::string error;
-	if (!display_.connect(error)) {
+	if (!create_display(error)) {
+		std::fprintf(stderr, "mangosu: %s\n", error.c_str());
+		return false;
+	}
+	if (!display_->connect(error)) {
 		std::fprintf(stderr, "mangosu: %s\n", error.c_str());
 		return false;
 	}
 
 	now_playing_ = std::make_unique<NowPlayingPanel>(
-		display_, theme_, config_.margin, config_.now_playing.x,
+		*display_, theme_, config_.margin, config_.now_playing.x,
 		config_.now_playing.y);
-	stats_ = std::make_unique<StatsPanel>(display_, theme_, config_.hits,
+	stats_ = std::make_unique<StatsPanel>(*display_, theme_, config_.hits,
 										  config_.margin, config_.stats.x,
 										  config_.stats.y);
 	mods_ =
-		std::make_unique<ModsPanel>(display_, theme_, *stats_, config_.margin);
-	display_.game_output_changed = [this] {
+		std::make_unique<ModsPanel>(*display_, theme_, *stats_, config_.margin);
+	display_->game_output_changed = [this] {
 		if (!rebuild_panels())
 			std::fprintf(stderr,
 						 "mangosu: unable to move overlay to osu output\n");
 	};
-	display_.output_changed = [this] {
+	display_->output_changed = [this] {
 		if (now_playing_)
 			now_playing_->mark_dirty();
 		if (stats_)
@@ -77,7 +151,7 @@ bool Application::initialize() {
 		if (mods_)
 			mods_->mark_dirty();
 	};
-	display_.focus_changed = [this] {
+	display_->focus_changed = [this] {
 		if (has_state_)
 			apply_state(state_);
 	};
@@ -92,7 +166,7 @@ void Application::apply_state(const GameState &state) {
 				   (visibility.song_select && state.in_song_select) ||
 				   (visibility.result && state.in_result) ||
 				   (visibility.playing && state.in_game);
-	if (config_.hide_when_unfocused && !display_.game_focused())
+	if (config_.hide_when_unfocused && display_ && !display_->game_focused())
 		visible = false;
 
 	static const GameState hidden_state;
@@ -120,13 +194,13 @@ void Application::render_panels() {
 
 bool Application::rebuild_panels() {
 	auto now_playing = std::make_unique<NowPlayingPanel>(
-		display_, theme_, config_.margin, config_.now_playing.x,
+		*display_, theme_, config_.margin, config_.now_playing.x,
 		config_.now_playing.y);
-	auto stats = std::make_unique<StatsPanel>(display_, theme_, config_.hits,
+	auto stats = std::make_unique<StatsPanel>(*display_, theme_, config_.hits,
 											  config_.margin, config_.stats.x,
 											  config_.stats.y);
 	auto mods =
-		std::make_unique<ModsPanel>(display_, theme_, *stats, config_.margin);
+		std::make_unique<ModsPanel>(*display_, theme_, *stats, config_.margin);
 	if (now_playing->closed() || stats->closed() || mods->closed())
 		return false;
 
@@ -194,13 +268,13 @@ void Application::event_loop() {
 			next_config_check = now + std::chrono::milliseconds(250);
 		}
 
-		if (!display_.flush())
+		if (!display_->flush())
 			break;
 
 		struct pollfd descriptors[2];
 		int count = 0;
 		descriptors[count++] = {
-			.fd = display_.fd(), .events = POLLIN, .revents = 0};
+			.fd = display_->fd(), .events = POLLIN, .revents = 0};
 		int socket_fd = tosu_->fd();
 		if (socket_fd >= 0) {
 			descriptors[count++] = {
@@ -245,9 +319,13 @@ void Application::event_loop() {
 		}
 
 		if (descriptors[0].revents & POLLIN) {
-			if (!display_.dispatch())
+			if (!display_->dispatch())
 				break;
+		} else {
+			display_->dispatch_pending();
 		}
+		display_->tick();
+		display_->dispatch_pending();
 
 		now = Clock::now();
 		if (any_dirty() && now - last_render >= frame_interval()) {

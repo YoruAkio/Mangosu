@@ -30,6 +30,8 @@ constexpr std::string_view default_config_text = R"(# mangosu configuration
 url = "ws://127.0.0.1:24050/websocket/v2"
 font = "Allo"
 background = "#0B0C12E6"
+# display backend: auto, wayland, or x11
+backend = "auto"
 margin = 24
 scale = 1.0
 
@@ -84,6 +86,8 @@ void print_usage(FILE *stream) {
 		"  -F, --font FAMILY    overlay font family (default Allo)\n"
 		"  -b, --background C   panel color as #RRGGBB or #RRGGBBAA (default "
 		"#0B0C12E6)\n"
+		"  -B, --backend NAME   display backend: auto, wayland, or x11 "
+		"(default auto)\n"
 		"  -m, --margin PX      minimum distance from the screen edges "
 		"(default 24)\n"
 		"  -p, --position FRAC  vertical centre of the stats panel (default "
@@ -283,6 +287,7 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 		{"url", required_argument, nullptr, 'u'},
 		{"font", required_argument, nullptr, 'F'},
 		{"background", required_argument, nullptr, 'b'},
+		{"backend", required_argument, nullptr, 'B'},
 		{"margin", required_argument, nullptr, 'm'},
 		{"position", required_argument, nullptr, 'p'},
 		{"scale", required_argument, nullptr, 's'},
@@ -292,7 +297,7 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 	};
 
 	int option;
-	while ((option = getopt_long(argc, argv, "hc:u:F:b:m:p:s:V", options,
+	while ((option = getopt_long(argc, argv, "hc:u:F:b:B:m:p:s:V", options,
 								 nullptr)) != -1) {
 		switch (option) {
 		case 'c':
@@ -306,6 +311,9 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 			break;
 		case 'b':
 			overrides.background = optarg;
+			break;
+		case 'B':
+			overrides.backend = optarg;
 			break;
 		case 'm':
 			overrides.margin = std::atoi(optarg);
@@ -411,9 +419,22 @@ bool read_config_file(const std::string &path, Config &config,
 	loaded.url = table["url"].value_or(loaded.url);
 	loaded.font = table["font"].value_or(loaded.font);
 	loaded.background = table["background"].value_or(loaded.background);
+	loaded.backend = table["backend"].value_or(loaded.backend);
 	loaded.margin =
 		static_cast<int>(table["margin"].value_or<int64_t>(loaded.margin));
 	loaded.ui_scale = table["scale"].value_or(loaded.ui_scale);
+
+	{
+		std::string backend = normalize_screen_name(loaded.backend);
+		if (backend.empty())
+			backend = "auto";
+		if (backend != "auto" && backend != "wayland" && backend != "x11") {
+			error = "invalid backend in " + path + ": \"" + loaded.backend +
+					"\" (use auto, wayland, or x11)";
+			return false;
+		}
+		loaded.backend = backend;
+	}
 
 	const toml::node *visibility = table["always_show"].node();
 	if (!visibility)
@@ -486,6 +507,8 @@ void apply_cli_overrides(Config &config, const CliOverrides &overrides) {
 		config.font = *overrides.font;
 	if (overrides.background)
 		config.background = *overrides.background;
+	if (overrides.backend)
+		config.backend = *overrides.backend;
 	if (overrides.margin)
 		config.margin = *overrides.margin;
 	if (overrides.stats_y)
@@ -502,6 +525,12 @@ void sanitize_config(Config &config) {
 		config.font = defaults.font;
 	if (config.background.empty())
 		config.background = defaults.background;
+	config.backend = normalize_screen_name(config.backend);
+	if (config.backend.empty())
+		config.backend = defaults.backend;
+	if (config.backend != "auto" && config.backend != "wayland" &&
+		config.backend != "x11")
+		config.backend = defaults.backend;
 	if (config.margin < 0)
 		config.margin = 0;
 	if (!std::isfinite(config.ui_scale) || config.ui_scale <= 0.0)

@@ -25,7 +25,7 @@ double ease_out_cubic(double progress) {
 
 } // namespace
 
-ModsPanel::ModsPanel(wayland::Display &display, const Theme &theme,
+ModsPanel::ModsPanel(platform::Display &display, const Theme &theme,
 					 const Panel &anchor, int margin)
 	: Panel(display, "mangosu-mods", margin, 0.0, 0.0), theme_(theme),
 	  anchor_(anchor) {}

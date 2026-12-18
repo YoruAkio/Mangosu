@@ -31,45 +31,92 @@ add_project_arguments(
 cairo = dependency('cairo')
 fontconfig = dependency('fontconfig')
 pangocairo = dependency('pangocairo')
-wayland_client = dependency('wayland-client')
 
-subdir('protocols')
+wayland_option = get_option('wayland')
+x11_option = get_option('x11')
+
+wayland_client = dependency('wayland-client', required: wayland_option)
+have_wayland = wayland_client.found()
+have_x11 = false
+
+x11_deps = []
+if not x11_option.disabled()
+	x11 = dependency('x11', required: x11_option)
+	xext = dependency('xext', required: x11_option)
+	xrandr = dependency('xrandr', required: x11_option)
+	xfixes = dependency('xfixes', required: x11_option)
+	xrender = dependency('xrender', required: x11_option)
+	xcursor = dependency('xcursor', required: false)
+	if x11.found() and xext.found() and xrandr.found() and xfixes.found() and xrender.found()
+		have_x11 = true
+		x11_deps = [x11, xext, xrandr, xfixes, xrender]
+		if xcursor.found()
+			x11_deps += xcursor
+		endif
+	endif
+endif
+
+if not have_wayland and not have_x11
+	error('at least one backend is required (wayland or x11)')
+endif
+
+if have_wayland
+	subdir('protocols')
+endif
+
+sources = files(
+	'src/main.cpp',
+	'src/app.cpp',
+	'src/config.cpp',
+	'src/overlay/mods_panel.cpp',
+	'src/overlay/now_playing_panel.cpp',
+	'src/overlay/panel.cpp',
+	'src/overlay/stats_panel.cpp',
+	'src/platform/cairo_buffer.cpp',
+	'src/render/assets.cpp',
+	'src/render/color.cpp',
+	'src/render/fonts.cpp',
+	'src/render/mod_icons.cpp',
+	'src/render/painter.cpp',
+	'src/render/rolling_number.cpp',
+	'src/render/theme.cpp',
+	'src/tosu/client.cpp',
+	'src/tosu/payload.cpp',
+	'src/tosu/websocket.cpp',
+	'src/util/format.cpp',
+)
+
+deps = [cairo, fontconfig, pangocairo]
+args = []
+
+if have_wayland
+	sources += files(
+		'src/wayland/display.cpp',
+		'src/wayland/panel_surface.cpp',
+		'src/wayland/shm_buffer.cpp',
+	)
+	deps += [wayland_client, client_protos]
+	args += ['-DMANGOSU_HAS_WAYLAND']
+endif
+
+if have_x11
+	sources += files(
+		'src/x11/display.cpp',
+		'src/x11/panel_surface.cpp',
+	)
+	deps += x11_deps
+	args += ['-DMANGOSU_HAS_X11']
+endif
 
 executable(
 	'mangosu',
-	files(
-		'src/main.cpp',
-		'src/app.cpp',
-		'src/config.cpp',
-		'src/overlay/mods_panel.cpp',
-		'src/overlay/now_playing_panel.cpp',
-		'src/overlay/panel.cpp',
-		'src/overlay/stats_panel.cpp',
-		'src/render/assets.cpp',
-		'src/render/color.cpp',
-		'src/render/fonts.cpp',
-		'src/render/mod_icons.cpp',
-		'src/render/painter.cpp',
-		'src/render/rolling_number.cpp',
-		'src/render/theme.cpp',
-		'src/tosu/client.cpp',
-		'src/tosu/payload.cpp',
-		'src/tosu/websocket.cpp',
-		'src/util/format.cpp',
-		'src/wayland/display.cpp',
-		'src/wayland/shm_buffer.cpp',
-	),
+	sources,
 	include_directories: [
 		include_directories('src'),
 		include_directories('vendor', is_system: true),
 	],
-	dependencies: [
-		cairo,
-		client_protos,
-		fontconfig,
-		pangocairo,
-		wayland_client,
-	],
+	dependencies: deps,
+	cpp_args: args,
 	install: true,
 )
 

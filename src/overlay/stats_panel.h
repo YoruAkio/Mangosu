@@ -15,7 +15,7 @@ enum class HitKind { Great, Ok, Meh, Miss, SliderBreak };
 
 class StatsPanel : public Panel {
   public:
-	StatsPanel(wayland::Display &display, const Theme &theme,
+	StatsPanel(platform::Display &display, const Theme &theme,
 			   HitVisibility visibility, int margin, double x, double y);
 	void set_state(const GameState &state);
 	bool animating() const;

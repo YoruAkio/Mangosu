@@ -72,7 +72,12 @@ jobs:
             libwayland-bin \
             libcairo2-dev \
             libpango1.0-dev \
-            libfontconfig1-dev
+            libfontconfig1-dev \
+            libx11-dev \
+            libxext-dev \
+            libxrandr-dev \
+            libxfixes-dev \
+            libxrender-dev
 
       - name: Build
         run: |

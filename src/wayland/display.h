@@ -1,9 +1,9 @@
 #ifndef MANGOSU_WAYLAND_DISPLAY_H
 #define MANGOSU_WAYLAND_DISPLAY_H
 
+#include "platform/display.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
-#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -22,19 +22,19 @@ struct Output {
 	int height = 0;
 };
 
-class Display {
+class Display : public platform::Display {
   public:
 	Display() = default;
-	~Display();
+	~Display() override;
 	Display(const Display &) = delete;
 	Display &operator=(const Display &) = delete;
 
-	bool connect(std::string &error);
-	void destroy();
+	bool connect(std::string &error) override;
+	void destroy() override;
 
-	int fd() const;
-	bool flush();
-	bool dispatch();
+	int fd() const override;
+	bool flush() override;
+	bool dispatch() override;
 
 	wl_compositor *compositor() const { return compositor_; }
 	wl_shm *shm() const { return shm_; }
@@ -48,11 +48,11 @@ class Display {
 	int default_screen_height() const;
 
 	wl_output *game_output() const { return game_output_; }
-	bool game_focused() const;
+	bool game_focused() const override;
 
-	std::function<void()> output_changed;
-	std::function<void()> focus_changed;
-	std::function<void()> game_output_changed;
+	std::unique_ptr<platform::PanelSurface>
+	create_panel_surface(const std::string &name_space) override;
+
 	void notify_output_changed();
 
   private:

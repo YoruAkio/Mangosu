@@ -55,6 +55,7 @@ struct Config {
 	std::string url = "ws://127.0.0.1:24050/websocket/v2";
 	std::string font = "Allo";
 	std::string background = "#0B0C12E6";
+	std::string backend = "auto";
 	int margin = 24;
 	double ui_scale = 1.0;
 	AlwaysShowConfig always_show;
@@ -71,6 +72,7 @@ struct CliOverrides {
 	std::optional<std::string> url;
 	std::optional<std::string> font;
 	std::optional<std::string> background;
+	std::optional<std::string> backend;
 	std::optional<int> margin;
 	std::optional<double> stats_y;
 	std::optional<double> ui_scale;

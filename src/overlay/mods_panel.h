@@ -11,7 +11,7 @@ namespace mangosu {
 
 class ModsPanel : public Panel {
   public:
-	ModsPanel(wayland::Display &display, const Theme &theme,
+	ModsPanel(platform::Display &display, const Theme &theme,
 			  const Panel &anchor, int margin);
 	void set_state(const GameState &state);
 	bool animating() const;

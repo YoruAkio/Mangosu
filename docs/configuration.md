@@ -43,6 +43,8 @@ on stderr and the last valid configuration stays active.
 url = "ws://127.0.0.1:24050/websocket/v2"
 font = "Allo"
 background = "#0B0C12E6"
+# display backend: auto, wayland, or x11
+backend = "auto"
 margin = 24
 scale = 1.0
 
@@ -88,6 +90,7 @@ slider_break = false
 | `url` | string | `ws://127.0.0.1:24050/websocket/v2` | tosu WebSocket address. A full `ws://` URL is expected in the file. |
 | `font` | string | `Allo` | Font family for all overlay text. |
 | `background` | string | `#0B0C12E6` | Stats panel color as `#RRGGBB` or `#RRGGBBAA`. |
+| `backend` | string | `"auto"` | Display backend: `auto`, `wayland`, or `x11`. |
 | `margin` | integer | `24` | Minimum distance in pixels between a panel and the screen edge. |
 | `scale` | number | `1.0` | Multiplier applied to every font and panel size. |
 | `always_show` | boolean, string, or array | `"playing, result"` | Screens where the overlay is visible. `false` = gameplay only, `true` = all. |
@@ -136,15 +139,28 @@ it, the overlay stays visible because focus cannot be determined.
 
 ## Multi-monitor
 
-Mangosu follows the osu! window automatically. Each panel uses the output
-reported for the osu! toplevel, so the overlay appears on the monitor that
-contains the game and moves when the window moves to another monitor. Panel
-positions stay relative to that output, and no per-monitor configuration is
+Mangosu follows the osu! window automatically. Panel positions stay relative to
+the monitor/output that contains the game, and no per-monitor configuration is
 needed.
 
-This also uses `wlr-foreign-toplevel-management`. If the compositor does not
-report toplevel outputs, the panels fall back to the compositor's default
-output.
+- **Wayland:** uses `wlr-foreign-toplevel-management` output reports. If the
+  compositor does not report toplevel outputs, panels fall back to the
+  compositor default output.
+- **X11:** uses EWMH window properties (`_NET_ACTIVE_WINDOW`, window
+  class/title) and RandR monitor geometry. If monitor/state hints are missing,
+  Mangosu falls back to the default screen and keeps the overlay visible.
+
+## Backend selection
+
+`backend = "auto"` (default) prefers Wayland when `WAYLAND_DISPLAY` is set, then
+falls back to X11 when `DISPLAY` is set. Use `--backend wayland` or
+`--backend x11` to force a backend.
+
+X11 notes:
+- transparent corners require a compositor (picom/compton or desktop compositor)
+- click-through/focus behavior depends on WM EWMH support
+- fullscreen games may cover the overlay on some WMs; borderless/windowed is the
+  most reliable mode
 
 ## `[now_playing]`
 
