@@ -31,7 +31,7 @@ bool register_panel_class(HINSTANCE instance) {
 	wc.style = CS_HREDRAW | CS_VREDRAW;
 	wc.lpfnWndProc = DefWindowProcW;
 	wc.hInstance = instance;
-	wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+	wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
 	wc.lpszClassName = kPanelClass;
 	if (RegisterClassExW(&wc))
 		return true;
