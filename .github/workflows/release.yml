@@ -92,6 +92,7 @@ jobs:
           mkdir -p "$root/assets"
           cp build-release/mangosu "$root/mangosu"
           cp -r assets/fonts "$root/assets/fonts"
+          cp -r assets/mods "$root/assets/mods"
           cp -r docs "$root/docs"
           cp README.md LICENSE "$root/"
 
@@ -149,6 +150,7 @@ jobs:
           mkdir -p "$root/assets"
           cp build-release/mangosu.exe "$root/mangosu.exe"
           cp -r assets/fonts "$root/assets/fonts"
+          cp -r assets/mods "$root/assets/mods"
           cp -r docs "$root/docs"
           cp README.md LICENSE "$root/"
 
