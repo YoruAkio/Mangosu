@@ -258,7 +258,13 @@ void HookDisplay::publish() {
 		return;
 
 	auto *header = static_cast<ipc::ShmOverlayHeader *>(shared_.data());
-	std::memset(header, 0, sizeof(*header));
+	// mark frame as being written (odd sequence)
+	const std::uint32_t next = (sequence_ + 2u) | 1u;
+	header->sequence = next;
+	header->producer_pid = static_cast<std::uint32_t>(GetCurrentProcessId());
+	header->producer_tick_ms = static_cast<std::uint64_t>(GetTickCount64());
+
+	std::memset(header->panels, 0, sizeof(header->panels));
 	header->magic = ipc::kSharedOverlayMagic;
 	header->version = ipc::kSharedOverlayVersion;
 	header->panel_count = static_cast<std::uint32_t>(
@@ -295,8 +301,10 @@ void HookDisplay::publish() {
 		}
 	}
 
-	// publish sequence last so reader can detect completed frame
-	header->sequence = ++sequence_;
+	// publish completed frame (even sequence)
+	sequence_ = next + 1u;
+	header->producer_tick_ms = static_cast<std::uint64_t>(GetTickCount64());
+	header->sequence = sequence_;
 	dirty_ = false;
 }
 
