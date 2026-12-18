@@ -214,10 +214,10 @@ a circle; two or more form a pill. The right edge stays anchored to the stats
 panel, so the bar grows to the left as mods are added. New icons scale and fade
 in.
 
-Mods come from the tosu `play.mods` object. Stable bitmasks and lazer mod
-objects/strings are both supported. Nightcore hides double time, perfect hides
-sudden death, and unknown mods fall back to their acronym. With no mods the bar
-is hidden.
+Mods come from the tosu `play.mods` object. osu!stable mod bitmasks and mod
+names are mapped to the icon assets in `assets/mods/`. Nightcore hides double
+time, perfect hides sudden death, and unknown mods fall back to their acronym.
+With no mods the bar is hidden.
 
 ## `[hits]`
 

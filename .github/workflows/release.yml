@@ -52,12 +52,12 @@ jobs:
             cat > /tmp/release-notes.md <<EOF
           ## Mangosu ${TAG}
 
-          Native Linux overlay for osu! with live tosu stats (PP, accuracy, hits, mods, now playing). Supports desktop overlay mode (Wayland/X11) and experimental in-game OpenGL hook mode.
+          Native Linux overlay for osu!stable with live tosu stats (PP, accuracy, hits, mods, now playing). Supports desktop overlay mode (Wayland/X11) and experimental in-game OpenGL hook mode.
 
           ### Downloads
           | File | Includes | Use for |
           |---|---|---|
-          | \`mangosu-linux-x86_64.tar.gz\` | \`mangosu\`, assets/docs, \`libmangosu_gl.so\` (x86_64) | Desktop overlay on Linux, or in-game hook with a 64-bit/WoW64 Wine process (osu-winello / yawl-winello) and native 64-bit Linux osu! |
+          | \`mangosu-linux-x86_64.tar.gz\` | \`mangosu\`, assets/docs, \`libmangosu_gl.so\` (x86_64) | Desktop overlay on Linux, or in-game hook for osu!stable on a 64-bit/WoW64 Wine process (osu-winello / yawl-winello) |
           | \`mangosu-linux-x86_64-i686.tar.gz\` | \`mangosu\`, assets/docs, \`libmangosu_gl.so\` (i686) | In-game hook for a 32-bit Wine prefix/process (\`WINEARCH=win32\`) |
           | \`SHA256SUMS\` | SHA-256 checksums | Verify downloaded files |
 
@@ -77,11 +77,8 @@ jobs:
           # terminal 1 (tosu running)
           ./mangosu --mode hook
 
-          # osu!stable (Wine / osu-winello)
+          # terminal 2 (osu!stable on Wine / osu-winello)
           env LD_PRELOAD="\$PWD/libmangosu_gl.so" osu-wine
-
-          # osu!lazer (native Linux)
-          env LD_PRELOAD="\$PWD/libmangosu_gl.so" osu-lazer
           \`\`\`
 
           Use \`mangosu-linux-x86_64.tar.gz\` for 64-bit/WoW64 Wine setups (common with osu-winello/yawl-winello). Use \`mangosu-linux-x86_64-i686.tar.gz\` for a 32-bit Wine prefix.

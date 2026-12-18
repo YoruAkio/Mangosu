@@ -156,7 +156,7 @@ sudo apt install meson ninja-build pkg-config g++ \
 
 - **Mods bar**:
   - Fully rounded bar above the stats panel with icons for the active mods.
-  - Supports stable and lazer mods through the tosu `play.mods` data.
+  - Supports osu!stable mods through the tosu `play.mods` data.
   - The right edge stays on the stats panel while the bar grows left; one mod
     is a circle and more mods form a pill.
   - New icons scale and fade in with a short, smooth animation.
@@ -342,15 +342,11 @@ Run the daemon in hook mode, then launch the game with `LD_PRELOAD` pointing to 
 # terminal 1 (tosu running)
 ./mangosu --mode hook
 
-# osu!stable (osu-winello / yawl-winello, WoW64 64-bit Wine process)
+# terminal 2 (osu!stable on Wine / osu-winello)
 env LD_PRELOAD="$PWD/libmangosu_gl.so" osu-wine
-
-# osu!stable (32-bit Wine prefix)
-env LD_PRELOAD="$PWD/libmangosu_gl.so" wine osu!.exe
-
-# osu!lazer (native Linux, OpenGL path)
-env LD_PRELOAD="$PWD/libmangosu_gl.so" osu-lazer
 ```
+
+Use `mangosu-linux-x86_64.tar.gz` for 64-bit/WoW64 Wine setups (common with osu-winello/yawl-winello). Use `mangosu-linux-x86_64-i686.tar.gz` for a 32-bit Wine prefix.
 
 The daemon renders panels and publishes them to POSIX shared memory (`/mangosu_overlay`).
 The hook intercepts `glXSwapBuffers` / `eglSwapBuffers` and draws the overlay inside the game frame.

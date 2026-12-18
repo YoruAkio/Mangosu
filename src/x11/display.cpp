@@ -395,8 +395,7 @@ bool Display::is_game_client(const Client &client) const {
 	// osu, wine window with osu in title, or plain title match
 	if (app_id.rfind("osu", 0) == 0 || instance.rfind("osu", 0) == 0)
 		return true;
-	if (title.find("osu!") != std::string::npos ||
-		title.find("osu!lazer") != std::string::npos)
+	if (title.find("osu!") != std::string::npos)
 		return true;
 	if (app_id == "gamescope" || instance == "gamescope" ||
 		app_id.find("wine") != std::string::npos ||
