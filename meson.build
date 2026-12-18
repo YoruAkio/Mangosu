@@ -117,6 +117,7 @@ if is_windows
 	deps += cpp.find_library('gdi32')
 	deps += cpp.find_library('shell32')
 	deps += cpp.find_library('ole32')
+	deps += cpp.find_library('uuid')
 	deps += cpp.find_library('dwmapi')
 endif
 
