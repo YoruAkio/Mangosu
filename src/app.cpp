@@ -310,6 +310,10 @@ void Application::check_config_reload() {
 	if (url_changed) {
 #ifdef _WIN32
 		stop_tosu_thread();
+		{
+			std::lock_guard<std::mutex> lock(state_mutex_);
+			pending_state_ready_ = false;
+		}
 		tosu_url_ = config_.url;
 		start_tosu_thread();
 #else
@@ -360,6 +364,8 @@ void Application::stop_tosu_thread() {
 	tosu_stop_.store(true, std::memory_order_relaxed);
 	if (tosu_thread_.joinable())
 		tosu_thread_.join();
+	std::lock_guard<std::mutex> lock(state_mutex_);
+	pending_state_ready_ = false;
 }
 #endif
 

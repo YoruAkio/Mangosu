@@ -88,12 +88,17 @@ slider_break = false
 )";
 
 void print_usage(FILE *stream) {
+#ifdef _WIN32
+	const char *config_path = "%APPDATA%\\mangosu\\config.toml";
+#else
+	const char *config_path = "~/.config/mangosu/mangosu.toml";
+#endif
 	std::fprintf(
 		stream,
 		"usage: mangosu [options]\n"
 		"\n"
 		"  -c, --config PATH    configuration file\n"
-		"                       (default: ~/.config/mangosu/mangosu.toml)\n"
+		"                       (default: %s)\n"
 		"  -u, --url URL        tosu address (default "
 		"ws://127.0.0.1:24050/websocket/v2)\n"
 		"  -F, --font FAMILY    overlay font family (default Allo)\n"
@@ -108,7 +113,8 @@ void print_usage(FILE *stream) {
 		"0.87)\n"
 		"  -s, --scale FACTOR   UI scale multiplier (default 1.0)\n"
 		"  -V, --version        print version\n"
-		"  -h, --help           print this help\n");
+		"  -h, --help           print this help\n",
+		config_path);
 }
 
 void print_version() { std::printf("mangosu %s\n", MANGOSU_VERSION); }
@@ -615,20 +621,48 @@ void sanitize_config(Config &config) {
 
 ConfigStamp file_stamp(const std::string &path) {
 	ConfigStamp stamp;
+#ifdef _WIN32
+	auto wide = [](const std::string &value) {
+		if (value.empty())
+			return std::wstring();
+		int count =
+			MultiByteToWideChar(CP_UTF8, 0, value.c_str(), -1, nullptr, 0);
+		if (count <= 0)
+			return std::wstring();
+		std::wstring out(static_cast<size_t>(count), L'\0');
+		MultiByteToWideChar(CP_UTF8, 0, value.c_str(), -1, out.data(), count);
+		if (!out.empty() && out.back() == L'\0')
+			out.pop_back();
+		return out;
+	};
+
+	WIN32_FILE_ATTRIBUTE_DATA data{};
+	const std::wstring wide_path = wide(path);
+	if (wide_path.empty() ||
+		!GetFileAttributesExW(wide_path.c_str(), GetFileExInfoStandard, &data))
+		return stamp;
+	if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+		return stamp;
+
+	ULARGE_INTEGER ticks{};
+	ticks.LowPart = data.ftLastWriteTime.dwLowDateTime;
+	ticks.HighPart = data.ftLastWriteTime.dwHighDateTime;
+	stamp.modified_ns = static_cast<std::int64_t>(ticks.QuadPart) * 100;
+	stamp.size = (static_cast<std::uint64_t>(data.nFileSizeHigh) << 32) |
+				 data.nFileSizeLow;
+	stamp.valid = true;
+	return stamp;
+#else
 	struct stat info;
 	if (stat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode))
 		return stamp;
-
-#ifdef _WIN32
-	stamp.modified_ns = static_cast<std::int64_t>(info.st_mtime) * 1000000000;
-#else
 	stamp.modified_ns =
 		static_cast<std::int64_t>(info.st_mtim.tv_sec) * 1000000000 +
 		info.st_mtim.tv_nsec;
-#endif
 	stamp.size = info.st_size;
 	stamp.valid = true;
 	return stamp;
+#endif
 }
 
 } // namespace mangosu
