@@ -52,11 +52,11 @@ class HookDisplay : public platform::Display {
 	HWND game_window() const { return game_window_; }
 
 	void publish();
+	bool refresh_game_window(HWND candidate);
 
   private:
 	bool ensure_mapping(std::string &error);
 	void update_game_window();
-	bool refresh_game_window(HWND candidate);
 	bool is_game_window(HWND hwnd) const;
 	static std::string window_title(HWND hwnd);
 	static std::string process_name(HWND hwnd);
