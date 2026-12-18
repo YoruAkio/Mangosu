@@ -183,6 +183,19 @@ bool OverlayRenderer::copy_snapshot(FrameSnapshot &out) {
 	if (!header)
 		return false;
 
+	const std::uint32_t pid = header->producer_pid;
+	if (pid != 0) {
+		HANDLE process =
+			OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid);
+		if (!process)
+			return false;
+		DWORD code = STILL_ACTIVE;
+		const bool alive = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+		CloseHandle(process);
+		if (!alive)
+			return false;
+	}
+
 	for (int attempt = 0; attempt < 3; attempt++) {
 		const std::uint32_t start = header->sequence;
 		if (start == 0)
