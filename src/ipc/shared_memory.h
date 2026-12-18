@@ -3,6 +3,7 @@
 
 #include "ipc/shared_overlay.h"
 #include <cstddef>
+#include <string>
 
 namespace mangosu::ipc {
 

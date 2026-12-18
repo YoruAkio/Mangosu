@@ -17,19 +17,6 @@ namespace {
 constexpr wchar_t kMessageClass[] = L"mangosu-message";
 HWND g_message_window = nullptr;
 
-std::wstring wide_from_utf8(const std::string &text) {
-	if (text.empty())
-		return {};
-	int count = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
-	if (count <= 0)
-		return {};
-	std::wstring wide(static_cast<size_t>(count), L'\0');
-	MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, wide.data(), count);
-	if (!wide.empty() && wide.back() == L'\0')
-		wide.pop_back();
-	return wide;
-}
-
 std::string utf8_from_wide(std::wstring_view text) {
 	if (text.empty())
 		return {};
