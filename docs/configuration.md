@@ -175,7 +175,7 @@ Windows notes:
 - windows are click-through (`WS_EX_TRANSPARENT`) and do not steal focus (`WS_EX_NOACTIVATE`)
 - panels track osu!lazer/osu!stable client bounds in Windowed/Borderless mode
 - true Exclusive Fullscreen cannot be overlaid by topmost external windows
-- experimental `win32_hook` backend publishes overlay frames to `Local\mangosu_overlay` shared memory and a hook DLL renders them in-game (D3D11/OpenGL/D3D9). Build with `-Dwin32_hook=enabled` on Windows. Unsigned DLLs may trigger AV false positives and injection carries Bancho risk.
+- experimental `win32_hook` backend publishes overlay frames to `Local\\mangosu_overlay` shared memory for the hook DLL. Building with `-Dwin32_hook=enabled` and selecting `backend = "win32_hook"` starts only that publisher; the overlay is drawn only after the matching hook DLL is loaded into the osu! process (`mangosu_hook_x64.dll` for x64 osu!, `mangosu_hook_x86.dll` for x86). Load/inject the DLL with a trusted injector or launcher you control, then start Mangosu with `backend = "win32_hook"`. Unsigned DLLs may trigger AV false positives, and injection carries Bancho/anti-cheat risk.
 
 ## `[now_playing]`
 

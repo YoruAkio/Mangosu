@@ -54,6 +54,8 @@ bool HookDisplay::connect(std::string &error) {
 
 void HookDisplay::destroy() {
 	panels_.clear();
+	if (shared_.active())
+		publish();
 	shared_.close();
 }
 

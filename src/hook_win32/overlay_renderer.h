@@ -4,6 +4,8 @@
 #ifdef _WIN32
 
 #include "ipc/shared_memory_reader.h"
+#include "ipc/shared_overlay.h"
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -24,23 +26,22 @@ class OverlayRenderer {
 
 	bool initialize_d3d9(IDirect3DDevice9 *device);
 	void render_d3d9(IDirect3DDevice9 *device, unsigned width, unsigned height);
+	void on_d3d9_reset();
+	void on_d3d9_reset_success();
 
 	void render_opengl(unsigned width, unsigned height);
 
   private:
-	struct PanelTexture {
-		unsigned width = 0;
-		unsigned height = 0;
-		void *texture = nullptr; // ID3D11Texture2D* or IDirect3DTexture9*
-		void *srv = nullptr;	 // ID3D11ShaderResourceView*
+	struct FrameSnapshot {
+		ipc::ShmOverlayHeader header{};
+		std::array<std::vector<std::uint8_t>, ipc::kMaxPanels> pixels;
 	};
 
 	ipc::SharedOverlayReader reader_;
-	std::uint32_t last_sequence_ = 0;
 	bool reader_open_ = false;
-	std::vector<PanelTexture> panels_;
 
 	void ensure_reader();
+	bool copy_snapshot(FrameSnapshot &out);
 };
 
 } // namespace mangosu::hook

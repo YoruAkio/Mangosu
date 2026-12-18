@@ -125,9 +125,12 @@ sudo apt install meson ninja-build pkg-config g++ \
   - Windows: renders transparent, click-through, topmost layered Win32 windows
     that follow the osu! client area (no injection, no hook DLL required).
   - Optional experimental Windows hook mode (`backend = "win32_hook"`, build with
-    `-Dwin32_hook=enabled`) renders inside the osu! swap chain via shared-memory
-    IPC + MinHook (D3D11/OpenGL/D3D9). Unsigned DLL injection can trigger AV
-    false positives and carries Bancho risk.
+    `-Dwin32_hook=enabled`) publishes overlay frames to shared memory and a
+    matching hook DLL renders them inside the osu! swap chain (D3D11/OpenGL/D3D9).
+    Building/selecting the backend alone is not enough: load
+    `mangosu_hook_x64.dll`/`mangosu_hook_x86.dll` into the matching osu! process
+    with a trusted injector/launcher you control. Unsigned DLL injection can
+    trigger AV false positives and carries Bancho/anti-cheat risk.
   - Works with normal screen capture.
   - Honors output scale for HiDPI displays where available.
   - Follows the osu! window across monitors, automatically using the output

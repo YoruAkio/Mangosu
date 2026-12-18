@@ -33,14 +33,15 @@ struct ShmPanelHeader {
 struct ShmOverlayHeader {
 	std::uint32_t magic = kSharedOverlayMagic;
 	std::uint32_t version = kSharedOverlayVersion;
-	std::uint32_t sequence = 0;
+	volatile std::uint32_t sequence = 0;
 	std::uint32_t panel_count = 0;
 	std::int32_t game_client_x = 0;
 	std::int32_t game_client_y = 0;
 	std::uint32_t game_client_width = 0;
 	std::uint32_t game_client_height = 0;
 	std::uint32_t focused = 0;
-	std::uint32_t reserved = 0;
+	volatile std::uint32_t producer_pid = 0;
+	volatile std::uint64_t producer_tick_ms = 0;
 	ShmPanelHeader panels[kMaxPanels];
 };
 

@@ -84,21 +84,40 @@ struct D3D11State {
 	ID3D11ShaderResourceView *srvs[ipc::kMaxPanels] = {};
 	unsigned tex_w[ipc::kMaxPanels] = {};
 	unsigned tex_h[ipc::kMaxPanels] = {};
+	std::uint32_t uploaded_sequence[ipc::kMaxPanels] = {};
 };
 
 D3D11State g_d3d11;
+std::uint32_t g_d3d11_sequence = 0;
+
+template <typename T> void safe_release(T *&ptr) {
+	if (ptr) {
+		ptr->Release();
+		ptr = nullptr;
+	}
+}
 
 void release_panel_texture(std::size_t i) {
-	if (g_d3d11.srvs[i]) {
-		g_d3d11.srvs[i]->Release();
-		g_d3d11.srvs[i] = nullptr;
-	}
-	if (g_d3d11.textures[i]) {
-		g_d3d11.textures[i]->Release();
-		g_d3d11.textures[i] = nullptr;
-	}
+	safe_release(g_d3d11.srvs[i]);
+	safe_release(g_d3d11.textures[i]);
 	g_d3d11.tex_w[i] = 0;
 	g_d3d11.tex_h[i] = 0;
+	g_d3d11.uploaded_sequence[i] = 0;
+}
+
+void release_d3d11_state() {
+	for (std::size_t i = 0; i < ipc::kMaxPanels; i++)
+		release_panel_texture(i);
+	safe_release(g_d3d11.vs);
+	safe_release(g_d3d11.ps);
+	safe_release(g_d3d11.layout);
+	safe_release(g_d3d11.vb);
+	safe_release(g_d3d11.sampler);
+	safe_release(g_d3d11.blend);
+	safe_release(g_d3d11.rasterizer);
+	safe_release(g_d3d11.depth);
+	g_d3d11.device = nullptr;
+	g_d3d11_sequence = 0;
 }
 
 bool ensure_panel_texture(ID3D11Device *device, std::size_t i, unsigned w,
@@ -136,6 +155,7 @@ struct GLPanelTexture {
 	GLuint id = 0;
 	unsigned w = 0;
 	unsigned h = 0;
+	std::uint32_t uploaded_sequence = 0;
 };
 
 GLPanelTexture g_gl_textures[ipc::kMaxPanels];
@@ -157,14 +177,73 @@ void OverlayRenderer::ensure_reader() {
 	reader_open_ = reader_.open(error);
 }
 
+bool OverlayRenderer::copy_snapshot(FrameSnapshot &out) {
+	ensure_reader();
+	const ipc::ShmOverlayHeader *header = reader_.header();
+	if (!header)
+		return false;
+
+	for (int attempt = 0; attempt < 3; attempt++) {
+		const std::uint32_t start = header->sequence;
+		if (start == 0)
+			return false;
+
+		ipc::ShmOverlayHeader local = *header;
+		if (local.magic != ipc::kSharedOverlayMagic ||
+			local.version != ipc::kSharedOverlayVersion)
+			return false;
+		if (local.panel_count > ipc::kMaxPanels)
+			local.panel_count = ipc::kMaxPanels;
+
+		bool ok = true;
+		for (std::size_t i = 0; i < local.panel_count; i++) {
+			const ipc::ShmPanelHeader &panel = local.panels[i];
+			out.pixels[i].clear();
+			if (!panel.visible || panel.width == 0 || panel.height == 0 ||
+				panel.stride == 0)
+				continue;
+
+			const std::size_t bytes =
+				static_cast<std::size_t>(panel.stride) * panel.height;
+			if (panel.data_offset + bytes >
+				ipc::shared_overlay_total_size()) {
+				ok = false;
+				break;
+			}
+			const std::uint8_t *pixels = reader_.panel_pixels(panel);
+			if (!pixels) {
+				ok = false;
+				break;
+			}
+			out.pixels[i].assign(pixels, pixels + bytes);
+		}
+		for (std::size_t i = local.panel_count; i < ipc::kMaxPanels; i++)
+			out.pixels[i].clear();
+
+		const std::uint32_t end = header->sequence;
+		if (ok && end == start && (end & 1u) == 0u) {
+			out.header = local;
+			return true;
+		}
+	}
+	return false;
+}
+
 bool OverlayRenderer::initialize_d3d11(ID3D11Device *device) {
 	if (!device)
 		return false;
-	if (g_d3d11.device == device && g_d3d11.vs && g_d3d11.ps)
+	if (g_d3d11.device == device && g_d3d11.vs && g_d3d11.ps &&
+		g_d3d11.layout && g_d3d11.vb && g_d3d11.sampler && g_d3d11.blend &&
+		g_d3d11.rasterizer && g_d3d11.depth)
 		return true;
 
-	g_d3d11 = {};
-	g_d3d11.device = device;
+	if (g_d3d11.device != device)
+		release_d3d11_state();
+	else
+		release_d3d11_state();
+
+	D3D11State state{};
+	state.device = device;
 
 	ID3DBlob *vs_blob = nullptr;
 	ID3DBlob *ps_blob = nullptr;
@@ -179,11 +258,11 @@ bool OverlayRenderer::initialize_d3d11(ID3D11Device *device) {
 
 	HRESULT hr = device->CreateVertexShader(vs_blob->GetBufferPointer(),
 											vs_blob->GetBufferSize(), nullptr,
-											&g_d3d11.vs);
+											&state.vs);
 	if (SUCCEEDED(hr)) {
 		hr = device->CreatePixelShader(ps_blob->GetBufferPointer(),
 									   ps_blob->GetBufferSize(), nullptr,
-									   &g_d3d11.ps);
+									   &state.ps);
 	}
 
 	D3D11_INPUT_ELEMENT_DESC layout[] = {
@@ -195,52 +274,73 @@ bool OverlayRenderer::initialize_d3d11(ID3D11Device *device) {
 	if (SUCCEEDED(hr)) {
 		hr = device->CreateInputLayout(layout, 2, vs_blob->GetBufferPointer(),
 									   vs_blob->GetBufferSize(),
-									   &g_d3d11.layout);
+									   &state.layout);
 	}
 	vs_blob->Release();
 	ps_blob->Release();
-	if (FAILED(hr))
+
+	if (SUCCEEDED(hr)) {
+		D3D11_BUFFER_DESC bd{};
+		bd.Usage = D3D11_USAGE_DYNAMIC;
+		bd.ByteWidth = sizeof(Vertex) * 6;
+		bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+		bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+		hr = device->CreateBuffer(&bd, nullptr, &state.vb);
+	}
+
+	if (SUCCEEDED(hr)) {
+		D3D11_SAMPLER_DESC sd{};
+		sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+		sd.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+		sd.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+		sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+		sd.MaxLOD = D3D11_FLOAT32_MAX;
+		hr = device->CreateSamplerState(&sd, &state.sampler);
+	}
+
+	if (SUCCEEDED(hr)) {
+		D3D11_BLEND_DESC blend{};
+		blend.RenderTarget[0].BlendEnable = TRUE;
+		blend.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
+		blend.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+		blend.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+		blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+		blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+		blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+		blend.RenderTarget[0].RenderTargetWriteMask =
+			D3D11_COLOR_WRITE_ENABLE_ALL;
+		hr = device->CreateBlendState(&blend, &state.blend);
+	}
+
+	if (SUCCEEDED(hr)) {
+		D3D11_RASTERIZER_DESC rs{};
+		rs.FillMode = D3D11_FILL_SOLID;
+		rs.CullMode = D3D11_CULL_NONE;
+		rs.ScissorEnable = FALSE;
+		rs.DepthClipEnable = TRUE;
+		hr = device->CreateRasterizerState(&rs, &state.rasterizer);
+	}
+
+	if (SUCCEEDED(hr)) {
+		D3D11_DEPTH_STENCIL_DESC ds{};
+		ds.DepthEnable = FALSE;
+		ds.StencilEnable = FALSE;
+		hr = device->CreateDepthStencilState(&ds, &state.depth);
+	}
+
+	if (FAILED(hr)) {
+		safe_release(state.depth);
+		safe_release(state.rasterizer);
+		safe_release(state.blend);
+		safe_release(state.sampler);
+		safe_release(state.vb);
+		safe_release(state.layout);
+		safe_release(state.ps);
+		safe_release(state.vs);
 		return false;
+	}
 
-	D3D11_BUFFER_DESC bd{};
-	bd.Usage = D3D11_USAGE_DYNAMIC;
-	bd.ByteWidth = sizeof(Vertex) * 6;
-	bd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-	bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-	if (FAILED(device->CreateBuffer(&bd, nullptr, &g_d3d11.vb)))
-		return false;
-
-	D3D11_SAMPLER_DESC sd{};
-	sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-	sd.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
-	sd.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
-	sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-	sd.MaxLOD = D3D11_FLOAT32_MAX;
-	device->CreateSamplerState(&sd, &g_d3d11.sampler);
-
-	D3D11_BLEND_DESC blend{};
-	blend.RenderTarget[0].BlendEnable = TRUE;
-	blend.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
-	blend.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
-	blend.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-	blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
-	blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
-	blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-	blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-	device->CreateBlendState(&blend, &g_d3d11.blend);
-
-	D3D11_RASTERIZER_DESC rs{};
-	rs.FillMode = D3D11_FILL_SOLID;
-	rs.CullMode = D3D11_CULL_NONE;
-	rs.ScissorEnable = FALSE;
-	rs.DepthClipEnable = TRUE;
-	device->CreateRasterizerState(&rs, &g_d3d11.rasterizer);
-
-	D3D11_DEPTH_STENCIL_DESC ds{};
-	ds.DepthEnable = FALSE;
-	ds.StencilEnable = FALSE;
-	device->CreateDepthStencilState(&ds, &g_d3d11.depth);
-
+	g_d3d11 = state;
 	return true;
 }
 
@@ -250,45 +350,63 @@ void OverlayRenderer::render_d3d11(ID3D11Device *device,
 								   unsigned height) {
 	if (!device || !context || !swap_chain || width == 0 || height == 0)
 		return;
+	if (g_d3d11.device && g_d3d11.device != device)
+		release_d3d11_state();
 	if (!initialize_d3d11(device))
 		return;
-	ensure_reader();
-	const ipc::ShmOverlayHeader *header = reader_.header();
-	if (!header)
+
+	FrameSnapshot frame;
+	if (!copy_snapshot(frame))
 		return;
+	const ipc::ShmOverlayHeader &header = frame.header;
 
 	// upload only when sequence changes
-	if (header->sequence != last_sequence_) {
-		last_sequence_ = header->sequence;
+	if (header.sequence != g_d3d11_sequence) {
+		bool all_ok = true;
 		for (std::size_t i = 0; i < ipc::kMaxPanels; i++) {
-			if (i >= header->panel_count) {
+			if (i >= header.panel_count) {
 				release_panel_texture(i);
 				continue;
 			}
-			const ipc::ShmPanelHeader &panel = header->panels[i];
+			const ipc::ShmPanelHeader &panel = header.panels[i];
 			if (!panel.visible || panel.width == 0 || panel.height == 0 ||
 				panel.stride == 0) {
 				release_panel_texture(i);
 				continue;
 			}
-			if (!ensure_panel_texture(device, i, panel.width, panel.height))
+			if (g_d3d11.uploaded_sequence[i] == header.sequence &&
+				g_d3d11.textures[i] && g_d3d11.tex_w[i] == panel.width &&
+				g_d3d11.tex_h[i] == panel.height)
 				continue;
-			const std::uint8_t *pixels = reader_.panel_pixels(panel);
-			if (!pixels)
+			if (!ensure_panel_texture(device, i, panel.width, panel.height)) {
+				all_ok = false;
 				continue;
-			D3D11_MAPPED_SUBRESOURCE mapped{};
-			if (SUCCEEDED(context->Map(g_d3d11.textures[i], 0,
-									   D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-				for (unsigned row = 0; row < panel.height; row++) {
-					std::memcpy(
-						static_cast<std::uint8_t *>(mapped.pData) +
-							row * mapped.RowPitch,
-						pixels + row * panel.stride,
-						std::min<std::uint32_t>(panel.stride, mapped.RowPitch));
-				}
-				context->Unmap(g_d3d11.textures[i], 0);
 			}
+			const std::uint8_t *pixels = frame.pixels[i].empty()
+											 ? nullptr
+											 : frame.pixels[i].data();
+			if (!pixels) {
+				all_ok = false;
+				continue;
+			}
+			D3D11_MAPPED_SUBRESOURCE mapped{};
+			if (FAILED(context->Map(g_d3d11.textures[i], 0,
+									D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+				all_ok = false;
+				continue;
+			}
+			for (unsigned row = 0; row < panel.height; row++) {
+				std::memcpy(
+					static_cast<std::uint8_t *>(mapped.pData) +
+						row * mapped.RowPitch,
+					pixels + row * panel.stride,
+					std::min<std::uint32_t>(panel.stride, mapped.RowPitch));
+			}
+			context->Unmap(g_d3d11.textures[i], 0);
+			g_d3d11.uploaded_sequence[i] = header.sequence;
 		}
+		if (all_ok)
+			g_d3d11_sequence = header.sequence;
 	}
 
 	ID3D11RenderTargetView *rtv = nullptr;
@@ -307,9 +425,10 @@ void OverlayRenderer::render_d3d11(ID3D11Device *device,
 	UINT viewport_count =
 		D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
 	context->RSGetViewports(&viewport_count, old_viewports);
-	ID3D11RenderTargetView *old_rtv = nullptr;
+	ID3D11RenderTargetView *old_rtvs[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
 	ID3D11DepthStencilView *old_dsv = nullptr;
-	context->OMGetRenderTargets(1, &old_rtv, &old_dsv);
+	context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, old_rtvs,
+								&old_dsv);
 	ID3D11BlendState *old_blend = nullptr;
 	FLOAT old_blend_factor[4] = {};
 	UINT old_sample_mask = 0;
@@ -356,9 +475,9 @@ void OverlayRenderer::render_d3d11(ID3D11Device *device,
 	context->PSSetShader(g_d3d11.ps, nullptr, 0);
 	context->PSSetSamplers(0, 1, &g_d3d11.sampler);
 
-	for (std::size_t i = 0; i < ipc::kMaxPanels && i < header->panel_count;
+	for (std::size_t i = 0; i < ipc::kMaxPanels && i < header.panel_count;
 		 i++) {
-		const ipc::ShmPanelHeader &panel = header->panels[i];
+		const ipc::ShmPanelHeader &panel = header.panels[i];
 		if (!panel.visible || !g_d3d11.srvs[i] || panel.width == 0 ||
 			panel.height == 0)
 			continue;
@@ -393,7 +512,8 @@ void OverlayRenderer::render_d3d11(ID3D11Device *device,
 	}
 
 	context->RSSetViewports(viewport_count, old_viewports);
-	context->OMSetRenderTargets(1, &old_rtv, old_dsv);
+	context->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, old_rtvs,
+								old_dsv);
 	context->OMSetBlendState(old_blend, old_blend_factor, old_sample_mask);
 	context->OMSetDepthStencilState(old_depth, old_stencil_ref);
 	context->RSSetState(old_rs);
@@ -425,8 +545,12 @@ void OverlayRenderer::render_d3d11(ID3D11Device *device,
 		old_blend->Release();
 	if (old_dsv)
 		old_dsv->Release();
-	if (old_rtv)
-		old_rtv->Release();
+	for (auto *&rt : old_rtvs) {
+		if (rt) {
+			rt->Release();
+			rt = nullptr;
+		}
+	}
 	rtv->Release();
 }
 
@@ -436,6 +560,7 @@ struct D3D9PanelTexture {
 	IDirect3DTexture9 *texture = nullptr;
 	unsigned w = 0;
 	unsigned h = 0;
+	std::uint32_t uploaded_sequence = 0;
 };
 
 D3D9PanelTexture g_d3d9_textures[ipc::kMaxPanels];
@@ -446,6 +571,12 @@ void release_d3d9_texture(std::size_t i) {
 		g_d3d9_textures[i].texture->Release();
 		g_d3d9_textures[i] = {};
 	}
+	g_d3d9_textures[i].uploaded_sequence = 0;
+}
+
+void release_d3d9_textures() {
+	for (std::size_t i = 0; i < ipc::kMaxPanels; i++)
+		release_d3d9_texture(i);
 }
 
 struct D3D9TLVertex {
@@ -458,33 +589,47 @@ constexpr DWORD kD3D9FVF = D3DFVF_XYZRHW | D3DFVF_TEX1;
 
 bool OverlayRenderer::initialize_d3d9(IDirect3DDevice9 *) { return true; }
 
+void OverlayRenderer::on_d3d9_reset() {
+	release_d3d9_textures();
+	g_d3d9_sequence = 0;
+}
+
+void OverlayRenderer::on_d3d9_reset_success() { g_d3d9_sequence = 0; }
+
 void OverlayRenderer::render_d3d9(IDirect3DDevice9 *device, unsigned width,
 								  unsigned height) {
 	if (!device || width == 0 || height == 0)
 		return;
-	ensure_reader();
-	const ipc::ShmOverlayHeader *header = reader_.header();
-	if (!header)
-		return;
 
-	const bool changed = header->sequence != g_d3d9_sequence;
-	if (changed) {
-		g_d3d9_sequence = header->sequence;
+	FrameSnapshot frame;
+	if (!copy_snapshot(frame))
+		return;
+	const ipc::ShmOverlayHeader &header = frame.header;
+
+	if (header.sequence != g_d3d9_sequence) {
+		bool all_ok = true;
 		for (std::size_t i = 0; i < ipc::kMaxPanels; i++) {
-			if (i >= header->panel_count) {
+			if (i >= header.panel_count) {
 				release_d3d9_texture(i);
 				continue;
 			}
-			const ipc::ShmPanelHeader &panel = header->panels[i];
+			const ipc::ShmPanelHeader &panel = header.panels[i];
 			if (!panel.visible || panel.width == 0 || panel.height == 0) {
 				release_d3d9_texture(i);
 				continue;
 			}
-			const std::uint8_t *pixels = reader_.panel_pixels(panel);
+			const std::uint8_t *pixels = frame.pixels[i].empty()
+											 ? nullptr
+											 : frame.pixels[i].data();
 			if (!pixels) {
 				release_d3d9_texture(i);
+				all_ok = false;
 				continue;
 			}
+			if (g_d3d9_textures[i].uploaded_sequence == header.sequence &&
+				g_d3d9_textures[i].texture && g_d3d9_textures[i].w == panel.width &&
+				g_d3d9_textures[i].h == panel.height)
+				continue;
 			if (!g_d3d9_textures[i].texture ||
 				g_d3d9_textures[i].w != panel.width ||
 				g_d3d9_textures[i].h != panel.height) {
@@ -492,31 +637,41 @@ void OverlayRenderer::render_d3d9(IDirect3DDevice9 *device, unsigned width,
 				if (FAILED(device->CreateTexture(
 						panel.width, panel.height, 1, D3DUSAGE_DYNAMIC,
 						D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT,
-						&g_d3d9_textures[i].texture, nullptr)))
+						&g_d3d9_textures[i].texture, nullptr))) {
+					all_ok = false;
 					continue;
+				}
 				g_d3d9_textures[i].w = panel.width;
 				g_d3d9_textures[i].h = panel.height;
 			}
 			D3DLOCKED_RECT locked{};
-			if (SUCCEEDED(g_d3d9_textures[i].texture->LockRect(
+			if (FAILED(g_d3d9_textures[i].texture->LockRect(
 					0, &locked, nullptr, D3DLOCK_DISCARD))) {
-				for (unsigned row = 0; row < panel.height; row++) {
-					std::memcpy(static_cast<std::uint8_t *>(locked.pBits) +
-									row * locked.Pitch,
-								pixels + row * panel.stride,
-								std::min<std::uint32_t>(
-									panel.stride,
-									static_cast<std::uint32_t>(locked.Pitch)));
-				}
-				g_d3d9_textures[i].texture->UnlockRect(0);
+				all_ok = false;
+				continue;
 			}
+			for (unsigned row = 0; row < panel.height; row++) {
+				std::memcpy(static_cast<std::uint8_t *>(locked.pBits) +
+								row * locked.Pitch,
+							pixels + row * panel.stride,
+							std::min<std::uint32_t>(
+								panel.stride,
+								static_cast<std::uint32_t>(locked.Pitch)));
+			}
+			g_d3d9_textures[i].texture->UnlockRect(0);
+			g_d3d9_textures[i].uploaded_sequence = header.sequence;
 		}
+		if (all_ok)
+			g_d3d9_sequence = header.sequence;
 	}
 
 	IDirect3DStateBlock9 *state = nullptr;
-	device->CreateStateBlock(D3DSBT_ALL, &state);
-	if (state)
-		state->Capture();
+	if (FAILED(device->CreateStateBlock(D3DSBT_ALL, &state)) || !state)
+		return;
+	if (FAILED(state->Capture())) {
+		state->Release();
+		return;
+	}
 
 	device->SetPixelShader(nullptr);
 	device->SetVertexShader(nullptr);
@@ -541,9 +696,9 @@ void OverlayRenderer::render_d3d9(IDirect3DDevice9 *device, unsigned width,
 	device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
 	device->SetFVF(kD3D9FVF);
 
-	for (std::size_t i = 0; i < header->panel_count && i < ipc::kMaxPanels;
+	for (std::size_t i = 0; i < header.panel_count && i < ipc::kMaxPanels;
 		 i++) {
-		const ipc::ShmPanelHeader &panel = header->panels[i];
+		const ipc::ShmPanelHeader &panel = header.panels[i];
 		if (!panel.visible || !g_d3d9_textures[i].texture || panel.width == 0 ||
 			panel.height == 0)
 			continue;
@@ -570,27 +725,41 @@ void OverlayRenderer::render_d3d9(IDirect3DDevice9 *device, unsigned width,
 void OverlayRenderer::render_opengl(unsigned width, unsigned height) {
 	if (width == 0 || height == 0)
 		return;
-	ensure_reader();
-	const ipc::ShmOverlayHeader *header = reader_.header();
-	if (!header)
+	FrameSnapshot frame;
+	if (!copy_snapshot(frame))
 		return;
+	const ipc::ShmOverlayHeader &header = frame.header;
 
-	const bool changed = header->sequence != g_gl_sequence;
+	GLint prev_tex = 0;
+	glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex);
+	GLint prev_unpack_alignment = 4;
+	GLint prev_unpack_row_length = 0;
+	GLint prev_unpack_skip_pixels = 0;
+	GLint prev_unpack_skip_rows = 0;
+	glGetIntegerv(GL_UNPACK_ALIGNMENT, &prev_unpack_alignment);
+	glGetIntegerv(GL_UNPACK_ROW_LENGTH, &prev_unpack_row_length);
+	glGetIntegerv(GL_UNPACK_SKIP_PIXELS, &prev_unpack_skip_pixels);
+	glGetIntegerv(GL_UNPACK_SKIP_ROWS, &prev_unpack_skip_rows);
+
+	const bool changed = header.sequence != g_gl_sequence;
 	if (changed) {
-		g_gl_sequence = header->sequence;
+		bool all_ok = true;
 		for (std::size_t i = 0; i < ipc::kMaxPanels; i++) {
-			if (i >= header->panel_count) {
+			if (i >= header.panel_count) {
 				release_gl_texture(i);
 				continue;
 			}
-			const ipc::ShmPanelHeader &panel = header->panels[i];
+			const ipc::ShmPanelHeader &panel = header.panels[i];
 			if (!panel.visible || panel.width == 0 || panel.height == 0) {
 				release_gl_texture(i);
 				continue;
 			}
-			const std::uint8_t *pixels = reader_.panel_pixels(panel);
+			const std::uint8_t *pixels = frame.pixels[i].empty()
+											 ? nullptr
+											 : frame.pixels[i].data();
 			if (!pixels) {
 				release_gl_texture(i);
+				all_ok = false;
 				continue;
 			}
 			if (g_gl_textures[i].id == 0)
@@ -599,6 +768,9 @@ void OverlayRenderer::render_opengl(unsigned width, unsigned height) {
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 			glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+			glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+			glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+			glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
 			if (g_gl_textures[i].w != panel.width ||
 				g_gl_textures[i].h != panel.height) {
 				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, panel.width,
@@ -611,10 +783,14 @@ void OverlayRenderer::render_opengl(unsigned width, unsigned height) {
 								panel.height, GL_BGRA, GL_UNSIGNED_BYTE,
 								pixels);
 			}
+			g_gl_textures[i].uploaded_sequence = header.sequence;
 		}
+		if (all_ok)
+			g_gl_sequence = header.sequence;
 	}
 
 	glPushAttrib(GL_ALL_ATTRIB_BITS);
+	glPushClientAttrib(GL_CLIENT_PIXEL_STORE_BIT);
 	glMatrixMode(GL_PROJECTION);
 	glPushMatrix();
 	glLoadIdentity();
@@ -631,11 +807,12 @@ void OverlayRenderer::render_opengl(unsigned width, unsigned height) {
 	glEnable(GL_TEXTURE_2D);
 	glColor4f(1.f, 1.f, 1.f, 1.f);
 
-	for (std::size_t i = 0; i < header->panel_count && i < ipc::kMaxPanels;
+	for (std::size_t i = 0; i < header.panel_count && i < ipc::kMaxPanels;
 		 i++) {
-		const ipc::ShmPanelHeader &panel = header->panels[i];
+		const ipc::ShmPanelHeader &panel = header.panels[i];
 		if (!panel.visible || g_gl_textures[i].id == 0 || panel.width == 0 ||
-			panel.height == 0)
+			panel.height == 0 ||
+			g_gl_textures[i].uploaded_sequence != header.sequence)
 			continue;
 		glBindTexture(GL_TEXTURE_2D, g_gl_textures[i].id);
 		const float x = static_cast<float>(panel.left);
@@ -654,12 +831,18 @@ void OverlayRenderer::render_opengl(unsigned width, unsigned height) {
 		glEnd();
 	}
 
-	glBindTexture(GL_TEXTURE_2D, 0);
 	glMatrixMode(GL_MODELVIEW);
 	glPopMatrix();
 	glMatrixMode(GL_PROJECTION);
 	glPopMatrix();
+	glPopClientAttrib();
 	glPopAttrib();
+
+	glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev_tex));
+	glPixelStorei(GL_UNPACK_ALIGNMENT, prev_unpack_alignment);
+	glPixelStorei(GL_UNPACK_ROW_LENGTH, prev_unpack_row_length);
+	glPixelStorei(GL_UNPACK_SKIP_PIXELS, prev_unpack_skip_pixels);
+	glPixelStorei(GL_UNPACK_SKIP_ROWS, prev_unpack_skip_rows);
 }
 
 } // namespace mangosu::hook
