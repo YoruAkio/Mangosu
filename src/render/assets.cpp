@@ -3,13 +3,31 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
-#include <unistd.h>
 #include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace mangosu::render {
 namespace {
 
 std::string executable_dir() {
+#ifdef _WIN32
+	wchar_t path[MAX_PATH];
+	DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+	if (length == 0 || length >= MAX_PATH)
+		return {};
+	return std::filesystem::path(path).parent_path().string();
+#else
 	char path[PATH_MAX];
 	ssize_t length = readlink("/proc/self/exe", path, sizeof(path) - 1);
 	if (length <= 0)
@@ -21,6 +39,7 @@ std::string executable_dir() {
 	if (slash == std::string::npos)
 		return {};
 	return result.substr(0, slash);
+#endif
 }
 
 std::optional<std::string> existing_directory(std::filesystem::path candidate) {

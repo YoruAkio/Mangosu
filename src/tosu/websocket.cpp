@@ -1,12 +1,29 @@
 #include "tosu/websocket.h"
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <random>
+#include <time.h>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <basetsd.h>
+#include <windows.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
+using ssize_t = SSIZE_T;
+#else
 #include <netdb.h>
 #include <poll.h>
-#include <random>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 namespace mangosu::tosu {
 namespace {
@@ -14,6 +31,93 @@ namespace {
 constexpr size_t kMaxBuffered = 4 * 1024 * 1024;
 constexpr size_t kMaxMessage = 4 * 1024 * 1024;
 constexpr size_t kMaxHandshake = 32 * 1024;
+
+#ifdef _WIN32
+using SocketHandle = SOCKET;
+constexpr SocketHandle kInvalidSocket = INVALID_SOCKET;
+
+int socket_error_code() { return WSAGetLastError(); }
+
+bool would_block(int code) {
+	return code == WSAEWOULDBLOCK || code == WSAEINPROGRESS;
+}
+
+bool connect_in_progress(int code) {
+	return code == WSAEWOULDBLOCK || code == WSAEINPROGRESS ||
+		   code == WSAEALREADY;
+}
+
+void close_socket_handle(SocketHandle &fd) {
+	if (fd != kInvalidSocket) {
+		closesocket(fd);
+		fd = kInvalidSocket;
+	}
+}
+
+std::string socket_error_message(int code) {
+	char *buffer = nullptr;
+	DWORD length = FormatMessageA(FORMAT_MESSAGE_ALLOCATE_BUFFER |
+									  FORMAT_MESSAGE_FROM_SYSTEM |
+									  FORMAT_MESSAGE_IGNORE_INSERTS,
+								  nullptr, static_cast<DWORD>(code), 0,
+								  reinterpret_cast<LPSTR>(&buffer), 0, nullptr);
+	std::string message;
+	if (length > 0 && buffer) {
+		message.assign(buffer, length);
+		while (!message.empty() &&
+			   (message.back() == '\n' || message.back() == '\r' ||
+				message.back() == ' ')) {
+			message.pop_back();
+		}
+		LocalFree(buffer);
+	}
+	if (message.empty())
+		message = "socket error " + std::to_string(code);
+	return message;
+}
+
+ssize_t socket_send(SocketHandle fd, const char *data, size_t size) {
+	int sent =
+		::send(fd, data, static_cast<int>(std::min<size_t>(size, 65536)), 0);
+	if (sent == SOCKET_ERROR)
+		return -1;
+	return sent;
+}
+
+ssize_t socket_recv(SocketHandle fd, char *data, size_t size) {
+	int received =
+		::recv(fd, data, static_cast<int>(std::min<size_t>(size, 65536)), 0);
+	if (received == SOCKET_ERROR)
+		return -1;
+	return received;
+}
+#else
+using SocketHandle = int;
+constexpr SocketHandle kInvalidSocket = -1;
+
+int socket_error_code() { return errno; }
+
+bool would_block(int code) { return code == EAGAIN || code == EWOULDBLOCK; }
+
+bool connect_in_progress(int code) { return code == EINPROGRESS; }
+
+void close_socket_handle(SocketHandle &fd) {
+	if (fd != kInvalidSocket) {
+		::close(fd);
+		fd = kInvalidSocket;
+	}
+}
+
+std::string socket_error_message(int code) { return std::strerror(code); }
+
+ssize_t socket_send(SocketHandle fd, const char *data, size_t size) {
+	return ::send(fd, data, size, MSG_NOSIGNAL);
+}
+
+ssize_t socket_recv(SocketHandle fd, char *data, size_t size) {
+	return ::recv(fd, data, size, 0);
+}
+#endif
 
 uint32_t random_u32() {
 	std::random_device device;
@@ -119,31 +223,49 @@ void WebSocket::connect(const Url &url, MessageHandler handler) {
 	int result =
 		getaddrinfo(url.host.c_str(), url.port.c_str(), &hints, &addresses);
 	if (result != 0) {
+#ifdef _WIN32
+		fail(std::string("unable to resolve address: ") +
+			 socket_error_message(result));
+#else
 		fail(std::string("unable to resolve address: ") + gai_strerror(result));
+#endif
 		return;
 	}
 
 	std::string last_error = "unable to connect";
 	for (addrinfo *address = addresses; address; address = address->ai_next) {
-		int fd = socket(address->ai_family,
-						address->ai_socktype | SOCK_NONBLOCK | SOCK_CLOEXEC,
-						address->ai_protocol);
-		if (fd < 0) {
-			last_error = std::strerror(errno);
+#ifdef _WIN32
+		SocketHandle fd = ::socket(address->ai_family, address->ai_socktype,
+								   address->ai_protocol);
+		if (fd == kInvalidSocket) {
+			last_error = socket_error_message(socket_error_code());
 			continue;
 		}
+		u_long non_blocking = 1;
+		ioctlsocket(fd, FIONBIO, &non_blocking);
+#else
+		SocketHandle fd =
+			::socket(address->ai_family,
+					 address->ai_socktype | SOCK_NONBLOCK | SOCK_CLOEXEC,
+					 address->ai_protocol);
+		if (fd == kInvalidSocket) {
+			last_error = socket_error_message(socket_error_code());
+			continue;
+		}
+#endif
 
-		if (::connect(fd, address->ai_addr, address->ai_addrlen) == 0 ||
-			errno == EINPROGRESS) {
+		if (::connect(fd, address->ai_addr,
+					  static_cast<int>(address->ai_addrlen)) == 0 ||
+			connect_in_progress(socket_error_code())) {
 			fd_ = fd;
 			break;
 		}
-		last_error = std::strerror(errno);
-		::close(fd);
+		last_error = socket_error_message(socket_error_code());
+		close_socket_handle(fd);
 	}
 	freeaddrinfo(addresses);
 
-	if (fd_ < 0) {
+	if (fd_ == kInvalidSocket) {
 		fail("unable to connect: " + last_error);
 		return;
 	}
@@ -163,20 +285,36 @@ void WebSocket::update() {
 			fail("connect timed out");
 			return;
 		}
+#ifdef _WIN32
+		WSAPOLLFD descriptor{.fd = fd_, .events = POLLOUT, .revents = 0};
+		int ready = WSAPoll(&descriptor, 1, 0);
+#else
 		pollfd descriptor{.fd = fd_, .events = POLLOUT, .revents = 0};
 		int ready = poll(&descriptor, 1, 0);
+#endif
 		if (ready <= 0)
 			return;
 
 		int socket_error = 0;
+#ifdef _WIN32
+		int length = sizeof(socket_error);
+		if (getsockopt(fd_, SOL_SOCKET, SO_ERROR,
+					   reinterpret_cast<char *>(&socket_error), &length) < 0) {
+			fail(std::string("unable to check socket: ") +
+				 socket_error_message(socket_error_code()));
+			return;
+		}
+#else
 		socklen_t length = sizeof(socket_error);
 		if (getsockopt(fd_, SOL_SOCKET, SO_ERROR, &socket_error, &length) < 0) {
 			fail(std::string("unable to check socket: ") +
-				 std::strerror(errno));
+				 socket_error_message(socket_error_code()));
 			return;
 		}
+#endif
 		if (socket_error != 0) {
-			fail(std::string("connect failed: ") + std::strerror(socket_error));
+			fail(std::string("connect failed: ") +
+				 socket_error_message(socket_error));
 			return;
 		}
 
@@ -254,6 +392,31 @@ short WebSocket::events() const {
 	}
 }
 
+void WebSocket::wait(int timeout_ms) const {
+	if (fd_ == kInvalidSocket) {
+#ifdef _WIN32
+		Sleep(static_cast<DWORD>(std::max(timeout_ms, 0)));
+#else
+		struct timespec ts;
+		ts.tv_sec = std::max(timeout_ms, 0) / 1000;
+		ts.tv_nsec = (std::max(timeout_ms, 0) % 1000) * 1000000L;
+		nanosleep(&ts, nullptr);
+#endif
+		return;
+	}
+	short ev = events();
+	if (ev == 0)
+		ev = POLLIN;
+#ifdef _WIN32
+	WSAPOLLFD descriptor{
+		.fd = fd_, .events = static_cast<short>(ev), .revents = 0};
+	WSAPoll(&descriptor, 1, timeout_ms);
+#else
+	pollfd descriptor{.fd = fd_, .events = ev, .revents = 0};
+	poll(&descriptor, 1, timeout_ms);
+#endif
+}
+
 void WebSocket::fail(std::string reason) {
 	close_socket();
 	state_ = State::Idle;
@@ -264,25 +427,23 @@ void WebSocket::fail(std::string reason) {
 	fragmenting_ = false;
 }
 
-void WebSocket::close_socket() {
-	if (fd_ >= 0) {
-		::close(fd_);
-		fd_ = -1;
-	}
-}
+void WebSocket::close_socket() { close_socket_handle(fd_); }
 
 bool WebSocket::flush_output() {
 	while (!out_.empty()) {
-		ssize_t written = send(fd_, out_.data(), out_.size(), MSG_NOSIGNAL);
+		ssize_t written = socket_send(fd_, out_.data(), out_.size());
 		if (written > 0) {
 			out_.erase(0, static_cast<size_t>(written));
 			continue;
 		}
-		if (written < 0 && errno == EINTR)
+		int code = socket_error_code();
+#ifndef _WIN32
+		if (code == EINTR)
 			continue;
-		if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+#endif
+		if (would_block(code))
 			return true;
-		fail(std::string("send failed: ") + std::strerror(errno));
+		fail(std::string("send failed: ") + socket_error_message(code));
 		return false;
 	}
 	return true;
@@ -290,8 +451,8 @@ bool WebSocket::flush_output() {
 
 void WebSocket::read_available() {
 	char buffer[65536];
-	while (fd_ >= 0) {
-		ssize_t received = recv(fd_, buffer, sizeof(buffer), 0);
+	while (fd_ != kInvalidSocket) {
+		ssize_t received = socket_recv(fd_, buffer, sizeof(buffer));
 		if (received > 0) {
 			in_.append(buffer, static_cast<size_t>(received));
 			if (in_.size() > kMaxBuffered) {
@@ -304,11 +465,14 @@ void WebSocket::read_available() {
 			fail("connection closed by tosu");
 			return;
 		}
-		if (errno == EINTR)
+		int code = socket_error_code();
+#ifndef _WIN32
+		if (code == EINTR)
 			continue;
-		if (errno == EAGAIN || errno == EWOULDBLOCK)
+#endif
+		if (would_block(code))
 			return;
-		fail(std::string("receive failed: ") + std::strerror(errno));
+		fail(std::string("receive failed: ") + socket_error_message(code));
 		return;
 	}
 }
@@ -356,7 +520,7 @@ void WebSocket::parse_frames() {
 			offset += 4;
 		}
 
-		if (in_.size() < offset + length)
+		if (in_.size() < offset + static_cast<size_t>(length))
 			return;
 
 		std::string payload = in_.substr(offset, static_cast<size_t>(length));

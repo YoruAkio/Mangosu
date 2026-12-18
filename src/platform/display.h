@@ -26,6 +26,9 @@ class Display {
 	// periodic hook for backends that need polling-style refresh
 	virtual void tick() {}
 
+	// wake the event loop from another thread (used by win32 backend)
+	virtual void wake() {}
+
 	// creates an overlay surface bound to the current game output
 	virtual std::unique_ptr<PanelSurface>
 	create_panel_surface(const std::string &name_space) = 0;

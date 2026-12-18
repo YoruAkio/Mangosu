@@ -5,11 +5,19 @@ valid edits while it is running. This page is the reference for every option.
 
 ## Location
 
+Linux:
+
 ```text
 ~/.config/mangosu/mangosu.toml
 ```
 
-If `XDG_CONFIG_HOME` is set, the file is created at
+Windows:
+
+```text
+%APPDATA%\mangosu\config.toml
+```
+
+If `XDG_CONFIG_HOME` is set on Linux, the file is created at
 `$XDG_CONFIG_HOME/mangosu/mangosu.toml` instead. Use `-c PATH` to load a custom
 file:
 
@@ -43,7 +51,7 @@ on stderr and the last valid configuration stays active.
 url = "ws://127.0.0.1:24050/websocket/v2"
 font = "Allo"
 background = "#0B0C12E6"
-# display backend: auto, wayland, or x11
+# display backend: auto, wayland, x11, or win32
 backend = "auto"
 margin = 24
 scale = 1.0
@@ -90,7 +98,7 @@ slider_break = false
 | `url` | string | `ws://127.0.0.1:24050/websocket/v2` | tosu WebSocket address. A full `ws://` URL is expected in the file. |
 | `font` | string | `Allo` | Font family for all overlay text. |
 | `background` | string | `#0B0C12E6` | Stats panel color as `#RRGGBB` or `#RRGGBBAA`. |
-| `backend` | string | `"auto"` | Display backend: `auto`, `wayland`, or `x11`. |
+| `backend` | string | `"auto"` | Display backend: `auto`, `wayland`, `x11`, or `win32`. |
 | `margin` | integer | `24` | Minimum distance in pixels between a panel and the screen edge. |
 | `scale` | number | `1.0` | Multiplier applied to every font and panel size. |
 | `always_show` | boolean, string, or array | `"playing, result"` | Screens where the overlay is visible. `false` = gameplay only, `true` = all. |
@@ -153,14 +161,20 @@ needed.
 ## Backend selection
 
 `backend = "auto"` (default) prefers Wayland when `WAYLAND_DISPLAY` is set, then
-falls back to X11 when `DISPLAY` is set. Use `--backend wayland` or
-`--backend x11` to force a backend.
+falls back to X11 when `DISPLAY` is set. On Windows it selects the Win32 backend.
+Use `--backend wayland`, `--backend x11`, or `--backend win32` to force a backend.
 
 X11 notes:
 - transparent corners require a compositor (picom/compton or desktop compositor)
 - click-through/focus behavior depends on WM EWMH support
 - fullscreen games may cover the overlay on some WMs; borderless/windowed is the
   most reliable mode
+
+Windows notes:
+- the external overlay uses transparent layered Win32 windows (`WS_EX_LAYERED` + `UpdateLayeredWindow`)
+- windows are click-through (`WS_EX_TRANSPARENT`) and do not steal focus (`WS_EX_NOACTIVATE`)
+- panels track osu!lazer/osu!stable client bounds in Windowed/Borderless mode
+- true Exclusive Fullscreen cannot be overlaid by topmost external windows
 
 ## `[now_playing]`
 

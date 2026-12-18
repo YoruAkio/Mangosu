@@ -32,15 +32,18 @@ cairo = dependency('cairo')
 fontconfig = dependency('fontconfig')
 pangocairo = dependency('pangocairo')
 
+is_windows = host_machine.system() == 'windows'
+
 wayland_option = get_option('wayland')
 x11_option = get_option('x11')
+win32_option = get_option('win32')
 
 wayland_client = dependency('wayland-client', required: wayland_option)
-have_wayland = wayland_client.found()
+have_wayland = wayland_client.found() and not is_windows
 have_x11 = false
 
 x11_deps = []
-if not x11_option.disabled()
+if not is_windows and not x11_option.disabled()
 	x11 = dependency('x11', required: x11_option)
 	xext = dependency('xext', required: x11_option)
 	xrandr = dependency('xrandr', required: x11_option)
@@ -56,8 +59,19 @@ if not x11_option.disabled()
 	endif
 endif
 
-if not have_wayland and not have_x11
-	error('at least one backend is required (wayland or x11)')
+have_win32 = false
+if is_windows
+	have_win32 = not win32_option.disabled()
+else
+	# win32 backend is only available on windows hosts
+	have_win32 = win32_option.enabled()
+	if have_win32
+		error('win32 backend requires a Windows host')
+	endif
+endif
+
+if not have_wayland and not have_x11 and not have_win32
+	error('at least one backend is required (wayland, x11, or win32)')
 endif
 
 if have_wayland
@@ -89,6 +103,15 @@ sources = files(
 deps = [cairo, fontconfig, pangocairo]
 args = []
 
+if is_windows
+	deps += cpp.find_library('ws2_32')
+	deps += cpp.find_library('user32')
+	deps += cpp.find_library('gdi32')
+	deps += cpp.find_library('shell32')
+	deps += cpp.find_library('ole32')
+	deps += cpp.find_library('dwmapi')
+endif
+
 if have_wayland
 	sources += files(
 		'src/wayland/display.cpp',
@@ -106,6 +129,14 @@ if have_x11
 	)
 	deps += x11_deps
 	args += ['-DMANGOSU_HAS_X11']
+endif
+
+if have_win32
+	sources += files(
+		'src/win32/display.cpp',
+		'src/win32/panel_surface.cpp',
+	)
+	args += ['-DMANGOSU_HAS_WIN32']
 endif
 
 executable(

@@ -14,8 +14,21 @@
 #include <string_view>
 #include <sys/stat.h>
 #include <toml++/toml.hpp>
-#include <unistd.h>
 #include <utility>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <knownfolders.h>
+#include <shlobj.h>
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 #ifndef MANGOSU_VERSION
 #define MANGOSU_VERSION "0.4.0"
@@ -30,7 +43,7 @@ constexpr std::string_view default_config_text = R"(# mangosu configuration
 url = "ws://127.0.0.1:24050/websocket/v2"
 font = "Allo"
 background = "#0B0C12E6"
-# display backend: auto, wayland, or x11
+# display backend: auto, wayland, x11, or win32
 backend = "auto"
 margin = 24
 scale = 1.0
@@ -86,7 +99,7 @@ void print_usage(FILE *stream) {
 		"  -F, --font FAMILY    overlay font family (default Allo)\n"
 		"  -b, --background C   panel color as #RRGGBB or #RRGGBBAA (default "
 		"#0B0C12E6)\n"
-		"  -B, --backend NAME   display backend: auto, wayland, or x11 "
+		"  -B, --backend NAME   display backend: auto, wayland, x11, or win32 "
 		"(default auto)\n"
 		"  -m, --margin PX      minimum distance from the screen edges "
 		"(default 24)\n"
@@ -100,6 +113,14 @@ void print_usage(FILE *stream) {
 void print_version() { std::printf("mangosu %s\n", MANGOSU_VERSION); }
 
 std::string executable_dir() {
+#ifdef _WIN32
+	wchar_t path[MAX_PATH];
+	DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+	if (length == 0 || length >= MAX_PATH)
+		return {};
+	std::filesystem::path executable(path);
+	return executable.parent_path().string();
+#else
 	char path[PATH_MAX];
 	ssize_t length = readlink("/proc/self/exe", path, sizeof(path) - 1);
 	if (length <= 0)
@@ -111,9 +132,25 @@ std::string executable_dir() {
 	if (slash == std::string::npos)
 		return {};
 	return result.substr(0, slash);
+#endif
 }
 
 std::string config_home() {
+#ifdef _WIN32
+	PWSTR wide = nullptr;
+	if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_DEFAULT,
+									   nullptr, &wide)) &&
+		wide) {
+		std::filesystem::path path(wide);
+		CoTaskMemFree(wide);
+		return path.string();
+	}
+
+	const char *appdata = std::getenv("APPDATA");
+	if (appdata && *appdata)
+		return appdata;
+	return {};
+#else
 	const char *xdg = std::getenv("XDG_CONFIG_HOME");
 	if (xdg && *xdg && std::filesystem::path(xdg).is_absolute())
 		return xdg;
@@ -122,6 +159,7 @@ std::string config_home() {
 	if (home && *home)
 		return std::string(home) + "/.config";
 	return {};
+#endif
 }
 
 std::string legacy_config_path() {
@@ -341,13 +379,19 @@ ConfigResult parse_cli(CliOverrides &overrides, int argc, char **argv) {
 
 std::string default_config_path() {
 	std::string home = config_home();
-	if (!home.empty())
+	if (!home.empty()) {
+#ifdef _WIN32
+		return (std::filesystem::path(home) / "mangosu" / "config.toml")
+			.string();
+#else
 		return home + "/mangosu/mangosu.toml";
+#endif
+	}
 
 	std::string directory = executable_dir();
 	if (directory.empty())
 		return "mangosu.toml";
-	return directory + "/mangosu.toml";
+	return (std::filesystem::path(directory) / "mangosu.toml").string();
 }
 
 bool ensure_config_file(const std::string &path, std::string &error) {
@@ -428,9 +472,10 @@ bool read_config_file(const std::string &path, Config &config,
 		std::string backend = normalize_screen_name(loaded.backend);
 		if (backend.empty())
 			backend = "auto";
-		if (backend != "auto" && backend != "wayland" && backend != "x11") {
+		if (backend != "auto" && backend != "wayland" && backend != "x11" &&
+			backend != "win32") {
 			error = "invalid backend in " + path + ": \"" + loaded.backend +
-					"\" (use auto, wayland, or x11)";
+					"\" (use auto, wayland, x11, or win32)";
 			return false;
 		}
 		loaded.backend = backend;
@@ -529,7 +574,7 @@ void sanitize_config(Config &config) {
 	if (config.backend.empty())
 		config.backend = defaults.backend;
 	if (config.backend != "auto" && config.backend != "wayland" &&
-		config.backend != "x11")
+		config.backend != "x11" && config.backend != "win32")
 		config.backend = defaults.backend;
 	if (config.margin < 0)
 		config.margin = 0;
@@ -572,9 +617,13 @@ ConfigStamp file_stamp(const std::string &path) {
 	if (stat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode))
 		return stamp;
 
+#ifdef _WIN32
+	stamp.modified_ns = static_cast<std::int64_t>(info.st_mtime) * 1000000000;
+#else
 	stamp.modified_ns =
 		static_cast<std::int64_t>(info.st_mtim.tv_sec) * 1000000000 +
 		info.st_mtim.tv_nsec;
+#endif
 	stamp.size = info.st_size;
 	stamp.valid = true;
 	return stamp;

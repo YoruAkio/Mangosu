@@ -54,7 +54,7 @@ jobs:
               --generate-notes
           fi
 
-  build:
+  build-linux:
     needs: draft-release
     runs-on: ubuntu-24.04
     steps:
@@ -112,8 +112,70 @@ jobs:
             dist/mangosu-linux-x86_64.tar.gz \
             dist/SHA256SUMS
 
+  build-windows:
+    needs: draft-release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-cairo
+            mingw-w64-ucrt-x86_64-pango
+            mingw-w64-ucrt-x86_64-fontconfig
+            zip
+
+      - name: Build
+        run: |
+          meson setup build-release --buildtype=release --strip
+          meson compile -C build-release
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          stable="mangosu-windows-x86_64"
+          root="dist/$stable"
+
+          mkdir -p "$root/assets"
+          cp build-release/mangosu.exe "$root/mangosu.exe"
+          cp -r assets/fonts "$root/assets/fonts"
+          cp -r docs "$root/docs"
+          cp README.md LICENSE "$root/"
+
+          # bundle runtime dlls needed by the ucrt64 build
+          ldd "$root/mangosu.exe" | awk '/\/ucrt64\/bin\// {print $3}' | sort -u > /tmp/dlls.txt
+          while IFS= read -r dll; do
+            [ -n "$dll" ] && cp "$dll" "$root/"
+          done < /tmp/dlls.txt
+
+          mkdir -p dist
+          (cd dist && zip -r "$stable.zip" "$stable")
+          (cd dist && sha256sum "$stable.zip" > SHA256SUMS-windows)
+
+      - name: Upload release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.draft-release.outputs.tag }}
+        run: |
+          gh release upload "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --clobber \
+            dist/mangosu-windows-x86_64.zip \
+            dist/SHA256SUMS-windows
+
   publish:
-    needs: [draft-release, build]
+    needs: [draft-release, build-linux, build-windows]
     runs-on: ubuntu-24.04
     steps:
       - name: Publish release

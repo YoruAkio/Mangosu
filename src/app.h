@@ -11,6 +11,12 @@
 #include <memory>
 #include <string>
 
+#ifdef _WIN32
+#include <atomic>
+#include <mutex>
+#include <thread>
+#endif
+
 namespace mangosu {
 
 class Application {
@@ -41,6 +47,19 @@ class Application {
 	std::unique_ptr<tosu::Client> tosu_;
 	GameState state_;
 	bool has_state_ = false;
+
+#ifdef _WIN32
+	void start_tosu_thread();
+	void stop_tosu_thread();
+	void post_wake() const;
+
+	std::thread tosu_thread_;
+	std::atomic<bool> tosu_stop_{false};
+	std::mutex state_mutex_;
+	GameState pending_state_;
+	bool pending_state_ready_ = false;
+	std::string tosu_url_;
+#endif
 };
 
 } // namespace mangosu
