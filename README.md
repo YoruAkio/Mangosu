@@ -54,11 +54,17 @@
 
 ### Prebuilt (Linux x86_64)
 
-Download the latest release and install the binary and bundled fonts:
+Download a release archive (each archive includes `mangosu`, assets/docs, and a matching `libmangosu_gl.so` for hook mode):
 
 ```bash
+# 64-bit/WoW64 Wine process (common for osu-winello / yawl-winello) or desktop overlay
 curl -fsSL \
   https://github.com/YoruAkio/Mangosu/releases/latest/download/mangosu-linux-x86_64.tar.gz \
+  | tar -xz
+
+# 32-bit Wine prefix (WINEARCH=win32)
+curl -fsSL \
+  https://github.com/YoruAkio/Mangosu/releases/latest/download/mangosu-linux-x86_64-i686.tar.gz \
   | tar -xz
 
 sudo install -Dm755 mangosu-linux-x86_64/mangosu /usr/local/bin/mangosu
@@ -330,20 +336,25 @@ meson compile -C build-hook32
 
 ### In-game hook mode (experimental)
 
-Run the daemon in hook mode, then launch osu! with the matching `libmangosu_gl` hook preloaded:
+Run the daemon in hook mode, then launch the game with `LD_PRELOAD` pointing to the `libmangosu_gl.so` from the release archive that matches the game/Wine process architecture.
 
 ```bash
 # terminal 1 (tosu running)
-mangosu --mode hook
+./mangosu --mode hook
 
-# terminal 2 (pick the hook that matches your Wine/osu process arch)
-env LD_PRELOAD=/path/to/libmangosu_gl-x86_64.so osu-wine   # osu-winello/yawl WoW64 (64-bit wine-preloader)
-env LD_PRELOAD=/path/to/libmangosu_gl-i686.so   wine osu!.exe  # 32-bit Wine prefix (WINEARCH=win32)
+# osu!stable (osu-winello / yawl-winello, WoW64 64-bit Wine process)
+env LD_PRELOAD="$PWD/libmangosu_gl.so" osu-wine
+
+# osu!stable (32-bit Wine prefix)
+env LD_PRELOAD="$PWD/libmangosu_gl.so" wine osu!.exe
+
+# osu!lazer (native Linux, OpenGL path)
+env LD_PRELOAD="$PWD/libmangosu_gl.so" osu-lazer
 ```
 
 The daemon renders panels and publishes them to POSIX shared memory (`/mangosu_overlay`).
 The hook intercepts `glXSwapBuffers` / `eglSwapBuffers` and draws the overlay inside the game frame.
-For osu!stable under Wine, preload the hook that matches the actual Wine process architecture (not just the prefix name).
+If preload fails with `wrong ELF class: ELFCLASS32/64`, use the other archive.
 Set `MANGOSU_HOOK_TEST=1` to draw a small test square to confirm the hook is loaded.
 
 ### Format check

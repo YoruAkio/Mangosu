@@ -52,41 +52,46 @@ jobs:
             cat > /tmp/release-notes.md <<EOF
           ## Mangosu ${TAG}
 
-          ### Downloads
-          | File | Use this if... |
-          |---|---|
-          | \`mangosu-linux-x86_64.tar.gz\` | Desktop overlay (Wayland / X11 / XWayland). Includes \`mangosu\` binary + assets/docs. |
-          | \`libmangosu_gl-x86_64.so\` | In-game GL hook for **64-bit WoW64 Wine** (osu-winello / yawl-winello / most modern osu!stable Wine setups). |
-          | \`libmangosu_gl-i686.so\` | In-game GL hook for a **32-bit Wine prefix** (\`WINEARCH=win32\`). |
-          | \`SHA256SUMS\` | Checksums for all release files. |
+          Native Linux overlay for osu! with live tosu stats (PP, accuracy, hits, mods, now playing). Supports desktop overlay mode (Wayland/X11) and experimental in-game OpenGL hook mode.
 
-          ### Desktop overlay (Wayland/X11)
+          ### Downloads
+          | File | Includes | Use for |
+          |---|---|---|
+          | \`mangosu-linux-x86_64.tar.gz\` | \`mangosu\`, assets/docs, \`libmangosu_gl.so\` (x86_64) | Desktop overlay on Linux, or in-game hook with a 64-bit/WoW64 Wine process (osu-winello / yawl-winello) and native 64-bit Linux osu! |
+          | \`mangosu-linux-x86_64-i686.tar.gz\` | \`mangosu\`, assets/docs, \`libmangosu_gl.so\` (i686) | In-game hook for a 32-bit Wine prefix/process (\`WINEARCH=win32\`) |
+          | \`SHA256SUMS\` | SHA-256 checksums | Verify downloaded files |
+
+          Both archives contain the same \`mangosu\` daemon and assets. Only \`libmangosu_gl.so\` differs by architecture.
+
+          ### Install (desktop overlay)
           \`\`\`bash
           tar -xzf mangosu-linux-x86_64.tar.gz
           cd mangosu-linux-x86_64
           ./mangosu
           \`\`\`
 
-          ### In-game hook mode (experimental, osu!stable OpenGL path)
-          Run mangosu in hook mode, then preload the hook matching your Wine prefix arch:
+          ### In-game hook mode (experimental)
+          Hook mode renders Mangosu inside the game window by intercepting OpenGL swap buffers. Run Mangosu in hook mode, then launch the game with \`LD_PRELOAD\` pointing to \`libmangosu_gl.so\` from the archive that matches your game/Wine process architecture.
 
-          **osu-winello / yawl-winello (WoW64, 64-bit wine-preloader):**
           \`\`\`bash
+          # terminal 1 (tosu running)
           ./mangosu --mode hook
-          env LD_PRELOAD=/path/to/libmangosu_gl-x86_64.so osu-wine
+
+          # osu!stable (Wine / osu-winello)
+          env LD_PRELOAD="\$PWD/libmangosu_gl.so" osu-wine
+
+          # osu!lazer (native Linux)
+          env LD_PRELOAD="\$PWD/libmangosu_gl.so" osu-lazer
           \`\`\`
 
-          **32-bit Wine prefix (\`WINEARCH=win32\`):**
-          \`\`\`bash
-          ./mangosu --mode hook
-          env LD_PRELOAD=/path/to/libmangosu_gl-i686.so wine osu!.exe
-          \`\`\`
+          Use \`mangosu-linux-x86_64.tar.gz\` for 64-bit/WoW64 Wine setups (common with osu-winello/yawl-winello). Use \`mangosu-linux-x86_64-i686.tar.gz\` for a 32-bit Wine prefix.
 
-          Notes:
-          - Requires tosu running (\`ws://127.0.0.1:24050\` by default).
-          - Hook mode supports the OpenGL swap path (\`glXSwapBuffers\`/\`eglSwapBuffers\`). DXVK/Vulkan is not hooked.
+          ### Notes
+          - Start tosu before Mangosu (default endpoint: \`ws://127.0.0.1:24050\`).
+          - If preload fails with "wrong ELF class", switch to the other archive (the hook must match the game process architecture).
+          - Hook mode supports the OpenGL swap path (\`glXSwapBuffers\` / \`eglSwapBuffers\`). DXVK/Vulkan is not hooked.
           - Set \`MANGOSU_HOOK_TEST=1\` to draw a small test square and confirm the hook is loaded.
-          - X11 desktop overlay requires a compositor for transparent corners.
+          - X11 desktop overlay needs a compositor for transparent corners.
           EOF
             gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
@@ -128,33 +133,37 @@ jobs:
           meson setup build --buildtype=release -Dwayland=enabled -Dx11=enabled -Ddaemon=true -Dgl_hook=true
           meson compile -C build
 
-      - name: Package x86_64 assets
+      - name: Package x86_64 archive
         run: |
           pkg="mangosu-linux-x86_64"
           mkdir -p "dist/$pkg"
           install -Dm755 build/mangosu "dist/$pkg/mangosu"
+          install -Dm755 build/libmangosu_gl.so "dist/$pkg/libmangosu_gl.so"
           cp -r assets "dist/$pkg/"
           cp README.md LICENSE "dist/$pkg/"
           cp -r docs "dist/$pkg/docs"
           tar -C dist -czf "dist/${pkg}.tar.gz" "$pkg"
-          cp build/libmangosu_gl.so dist/libmangosu_gl-x86_64.so
-          (cd dist && sha256sum "${pkg}.tar.gz" libmangosu_gl-x86_64.so > SHA256SUMS.x86_64)
+          (cd dist && sha256sum "${pkg}.tar.gz" > SHA256SUMS.x86_64)
 
       - uses: actions/upload-artifact@v4
         with:
           name: mangosu-linux-x86_64
           path: |
             dist/mangosu-linux-x86_64.tar.gz
-            dist/libmangosu_gl-x86_64.so
             dist/SHA256SUMS.x86_64
 
   build-linux-i686-hook:
-    needs: draft-release
+    needs: [draft-release, build-linux-x86_64]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: mangosu-linux-x86_64
+          path: dist-x64
 
       - name: Install 32-bit build dependencies
         run: |
@@ -177,17 +186,26 @@ jobs:
             -Ddaemon=false -Dgl_hook=true -Dwayland=disabled -Dx11=disabled
           meson compile -C build-hook32
 
-      - name: Package i686 hook
+      - name: Package i686 archive
         run: |
+          pkg="mangosu-linux-x86_64"
           mkdir -p dist
-          cp build-hook32/libmangosu_gl.so dist/libmangosu_gl-i686.so
-          (cd dist && sha256sum libmangosu_gl-i686.so > SHA256SUMS.i686)
+          tarball="$(find dist-x64 -type f -name 'mangosu-linux-x86_64.tar.gz' | head -n 1)"
+          if [ -z "$tarball" ]; then
+            echo "x86_64 archive not found in downloaded artifact"
+            find dist-x64 -type f | sort
+            exit 1
+          fi
+          tar -xzf "$tarball" -C dist
+          install -Dm755 build-hook32/libmangosu_gl.so "dist/$pkg/libmangosu_gl.so"
+          tar -C dist -czf "dist/mangosu-linux-x86_64-i686.tar.gz" "$pkg"
+          (cd dist && sha256sum mangosu-linux-x86_64-i686.tar.gz > SHA256SUMS.i686)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mangosu-hook-linux-i686
+          name: mangosu-linux-x86_64-i686
           path: |
-            dist/libmangosu_gl-i686.so
+            dist/mangosu-linux-x86_64-i686.tar.gz
             dist/SHA256SUMS.i686
 
   publish:
@@ -201,9 +219,9 @@ jobs:
       - name: Collect release files
         run: |
           mkdir -p release
-          find dist -type f \( -name '*.tar.gz' -o -name '*.so' -o -name 'SHA256SUMS.*' \) -exec cp {} release/ \;
+          find dist -type f \( -name '*.tar.gz' -o -name 'SHA256SUMS.*' \) -exec cp {} release/ \;
           cd release
-          sha256sum mangosu-linux-x86_64.tar.gz libmangosu_gl-x86_64.so libmangosu_gl-i686.so > SHA256SUMS
+          sha256sum mangosu-linux-x86_64.tar.gz mangosu-linux-x86_64-i686.tar.gz > SHA256SUMS
           rm -f SHA256SUMS.x86_64 SHA256SUMS.i686
           ls -la
 
