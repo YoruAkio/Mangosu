@@ -153,8 +153,6 @@ bool HookDisplay::is_game_window(HWND hwnd) const {
 	const std::string title = lowercase(window_title(hwnd));
 	if (process.find("osu") != std::string::npos)
 		return title.find("osu") != std::string::npos;
-	if (title.find("osu!") != std::string::npos)
-		return true;
 	return false;
 }
 

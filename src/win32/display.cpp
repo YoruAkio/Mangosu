@@ -278,10 +278,10 @@ bool Display::is_game_window(HWND hwnd) const {
 		return true;
 
 	const std::string title = lowercase(window_title(hwnd));
+	const std::string cls = lowercase(window_class(hwnd));
 	if (process.find("osu") != std::string::npos)
-		return title.find("osu") != std::string::npos;
-	if (title.find("osu!") != std::string::npos)
-		return true;
+		return title.find("osu") != std::string::npos ||
+			   cls.find("osu") != std::string::npos;
 	return false;
 }
 
