@@ -16,7 +16,7 @@ bool initialized = false;
 
 HRESULT WINAPI present_hook(IDXGISwapChain *swap_chain, UINT sync_interval,
 							UINT flags) {
-	if (swap_chain) {
+	if (swap_chain && (flags & DXGI_PRESENT_TEST) == 0) {
 		ID3D11Device *device = nullptr;
 		if (SUCCEEDED(swap_chain->GetDevice(
 				__uuidof(ID3D11Device), reinterpret_cast<void **>(&device))) &&
